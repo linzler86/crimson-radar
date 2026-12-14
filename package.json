@@ -1,0 +1,19 @@
+{
+  "name": "crimson-radar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "보안 진단/담당자 채용 공고 수집 사이트",
+  "scripts": {
+    "collect": "node scraper/run.js",
+    "test": "node test/run-tests.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "iconv-lite": "^0.6.3",
+    "playwright": "^1.49.0"
+  }
+}

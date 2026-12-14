@@ -1,0 +1,777 @@
+import { DEFAULT_PROFILE, PROFILE_VERSION, SKILLS, GAPS, fitOf, yearsFrom } from './fit.js';
+
+// ── 저장소 (브라우저마다 따로 저장돼요) ─────────────────
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let profile = (() => {
+  const p = store.get('cr.profile', {});
+  // 이력서 기반 프로필(v2)로 바뀌었으면 기본값으로 새로 시작
+  return p.v === PROFILE_VERSION ? { ...DEFAULT_PROFILE, ...p } : { ...DEFAULT_PROFILE };
+})();
+let saved = store.get('cr.saved', {}); // id → 스냅샷
+let applied = store.get('cr.applied', {}); // id → {status, date, 스냅샷}
+
+const state = {
+  data: null,
+  tab: 'jobs',
+  job: null,
+  f: { role: 'all', dom: 'all', exp: 'all', corp: 'all', due: 'all', sort: 'fit', q: '', onlyNew: false },
+  cal: { ym: null, sel: null, savedOnly: false },
+  limit: 40,
+};
+const $app = document.getElementById('app');
+
+// ── 유틸 ───────────────────────────────────────────
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '#');
+const nowKst = () => new Date(Date.now() + 9 * 3600e3);
+const todayStr = () => nowKst().toISOString().slice(0, 10);
+const won = (n) => (n ? n.toLocaleString('ko-KR') : '');
+function dday(d) {
+  if (!d) return null;
+  const diff = Math.round((new Date(d + 'T00:00:00Z') - new Date(todayStr() + 'T00:00:00Z')) / 864e5);
+  return diff;
+}
+function ddayLabel(j) {
+  const n = dday(j.deadline);
+  if (n === null) return j.deadlineLabel || '상시';
+  if (n < 0) return '마감';
+  if (n === 0) return '오늘 마감';
+  return `D-${n}`;
+}
+// 마감 임박 단계: urgent(3일 이내) / soon(7일 이내) / normal / none(상시)
+function urgency(j) {
+  const n = dday(j.deadline);
+  if (n === null) return 'none';
+  if (n <= 3) return 'urgent';
+  if (n <= 7) return 'soon';
+  return 'normal';
+}
+function ddPill(j) {
+  const u = urgency(j);
+  return `<span class="dd ${u}">${u === 'urgent' ? '⏰ ' : ''}${esc(ddayLabel(j))}</span>`;
+}
+function ago(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}시간 전`;
+  return `${Math.floor(h / 24)}일 전`;
+}
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+const isNew = (j) => j.firstSeen && Date.now() - new Date(j.firstSeen) < 24 * 3600e3;
+const ROLE = { diag: '진단', manager: '담당자', other: '기타 보안' };
+const DOM = { cloud: '클라우드', infra: '인프라', web: '웹/앱' };
+const SRC = { saramin: '사람인', jobkorea: '잡코리아', wanted: '원티드', incruit: '인크루트' };
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// 현 직장 이름 → 공고 회사명과 맞춰 볼 패턴 (예: 'SK○○' → '○○' 도 함께 인식)
+function companyPattern(v) {
+  const clean = (v || '').replace(/\(주\)|㈜|주식회사|\s/g, '').replace(/[.*+?^${}()|[\]\\]/g, '');
+  if (!clean) return '';
+  const core = clean.replace(/^(sk|에스케이|lg|엘지|kt|케이티|cj|씨제이|gs|지에스|hd|에이치디)/i, '');
+  return [...new Set([clean, core].filter((x) => x.length >= 2))].join('|');
+}
+
+// 프로필 코드: 기기 간에 내 설정을 옮길 때 사용 (서버를 거치지 않아요)
+const encodeProfile = (p) => btoa(unescape(encodeURIComponent(JSON.stringify({ s: p.start, c: p.current, k: p.skills, t: p.certs }))));
+function decodeProfile(code) {
+  const o = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+  return { ...DEFAULT_PROFILE, start: o.s || '', current: o.c || '', currentRe: companyPattern(o.c), skills: Array.isArray(o.k) ? o.k : DEFAULT_PROFILE.skills, certs: Array.isArray(o.t) ? o.t : [] };
+}
+
+// ── 데이터 ─────────────────────────────────────────
+async function load(bust = false) {
+  const r = await fetch('data/jobs.json' + (bust ? `?t=${Date.now()}` : ''), { cache: 'no-store' });
+  if (!r.ok) throw new Error('데이터를 불러오지 못했어요');
+  const data = await r.json();
+  data.jobs.forEach((j) => (j.fit = fitOf(j, profile)));
+  state.data = data;
+  return data;
+}
+function refit() {
+  state.data?.jobs.forEach((j) => (j.fit = fitOf(j, profile)));
+}
+const snap = (j) => ({ id: j.id, title: j.title, company: j.company, url: j.url, deadline: j.deadline, deadlineLabel: j.deadlineLabel, fit: j.fit?.score });
+
+// ── 필터 ───────────────────────────────────────────
+const EXP_BUCKETS = {
+  mine: '내 연차 맞춤',
+  any: '신입·무관',
+  '1-3': '1~3년',
+  '3-5': '3~5년',
+  '5-10': '5~10년',
+  '10+': '10년↑',
+};
+const CORPS = ['대기업', '금융', '증권', '보험', '보안전문', 'IT·클라우드', '공공', '헤드헌팅'];
+
+function expMatch(j, b) {
+  if (b === 'all') return true;
+  if (b === 'mine') return j.fit.parts.exp >= 18;
+  if (b === 'any') return j.expAny || (j.expMin === 0 && !j.newOnly) || j.newOnly;
+  const [lo, hi] = b === '10+' ? [10, 99] : b.split('-').map(Number);
+  const mn = j.expMin ?? 0;
+  const mx = j.expMax ?? 99;
+  return mn <= hi && mx >= lo && !(j.expMin === null);
+}
+function filtered({ ignore } = {}) {
+  const f = state.f;
+  const q = f.q.trim().toLowerCase();
+  let list = state.data.jobs.filter((j) => {
+    if (j.deadline && j.deadline < todayStr()) return false;
+    if (ignore !== 'role' && f.role !== 'all' && j.role !== f.role) return false;
+    if (ignore !== 'dom' && f.dom !== 'all' && !j.domains.includes(f.dom)) return false;
+    if (ignore !== 'exp' && !expMatch(j, f.exp)) return false;
+    if (ignore !== 'corp' && f.corp !== 'all' && !j.companyTypes.includes(f.corp)) return false;
+    if (ignore !== 'due' && f.due !== 'all') {
+      const n = dday(j.deadline);
+      if (f.due === 'none' ? n !== null : n === null || n > Number(f.due)) return false;
+    }
+    if (f.onlyNew && !isNew(j)) return false;
+    if (q) {
+      const hay = `${j.title} ${j.company} ${j.location} ${(j.detail?.requirements || []).join(' ')} ${(j.detail?.skills || []).join(' ')}`.toLowerCase();
+      if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+    }
+    return true;
+  });
+  const by = {
+    fit: (a, b) => b.fit.score - a.fit.score || (a.deadline || '9999').localeCompare(b.deadline || '9999'),
+    new: (a, b) => (b.firstSeen || '').localeCompare(a.firstSeen || '') || (b.postedAt || '').localeCompare(a.postedAt || ''),
+    deadline: (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.fit.score - a.fit.score,
+  }[f.sort];
+  return list.sort(by);
+}
+
+// ── 라우팅 (갤럭시 뒤로가기 지원) ────────────────────
+function urlFor(s) {
+  const p = new URLSearchParams();
+  if (s.tab !== 'jobs') p.set('tab', s.tab);
+  if (s.job) p.set('job', s.job);
+  const f = state.f;
+  if (s.tab === 'jobs') {
+    for (const k of ['role', 'dom', 'exp', 'corp', 'due']) if (f[k] !== 'all') p.set(k, f[k]);
+    if (f.sort !== 'fit') p.set('sort', f.sort);
+    if (f.q) p.set('q', f.q);
+  }
+  const qs = p.toString();
+  return location.pathname + (qs ? '?' + qs : '');
+}
+function go(next, { replace = false } = {}) {
+  const s = { tab: next.tab ?? state.tab, job: next.job === undefined ? null : next.job };
+  const changedView = s.tab !== state.tab || s.job !== state.job;
+  state.tab = s.tab;
+  state.job = s.job;
+  const depth = history.state?.depth || 0;
+  if (replace || !changedView) history.replaceState({ ...s, depth }, '', urlFor(s));
+  else history.pushState({ ...s, depth: depth + 1 }, '', urlFor(s));
+  render();
+  if (changedView) window.scrollTo(0, 0);
+}
+function readUrl() {
+  const p = new URLSearchParams(location.search);
+  state.tab = p.get('tab') || 'jobs';
+  state.job = p.get('job');
+  for (const k of ['role', 'dom', 'exp', 'corp', 'due']) state.f[k] = p.get(k) || 'all';
+  state.f.sort = p.get('sort') || 'fit';
+  state.f.q = p.get('q') || '';
+}
+let listScroll = 0;
+window.addEventListener('popstate', (e) => {
+  readUrl();
+  render();
+  if (!state.job && state.tab === 'jobs') requestAnimationFrame(() => window.scrollTo(0, listScroll));
+});
+function setFilter(k, v) {
+  state.f[k] = state.f[k] === v && k !== 'sort' ? 'all' : v;
+  if (k === 'due' && state.f.due !== 'all' && state.f.due !== 'none') state.f.sort = 'deadline';
+  state.limit = 40;
+  history.replaceState(history.state, '', urlFor(state));
+  render();
+}
+
+// ── 화면: 목록 ─────────────────────────────────────
+// 기업 유형 배지 (카드·상세·마감 임박 카드에 표시)
+const CORP_BADGE = {
+  증권: ['증권사', 'fin'], 보험: ['보험사', 'fin'], 금융: ['금융권', 'fin'], 대기업: ['대기업', 'big'], 공공: ['공공기관', 'pub'],
+  'IT·클라우드': ['IT·클라우드', 'it'], 보안전문: ['보안전문업체', 'sec'], 헤드헌팅: ['헤드헌팅', 'hh'], 일반: ['일반기업', 'gen'],
+};
+function corpBadges(j, max = 2) {
+  const cur = new RegExp(profile.currentRe || '^$', 'i');
+  if (cur.test(j.company)) return `<span class="cb cur">현 직장</span>`;
+  const t = j.companyTypes || ['일반'];
+  let order = ['증권', '보험', '금융', '대기업', '공공', 'IT·클라우드', '보안전문', '헤드헌팅', '일반'].filter((x) => t.includes(x));
+  if (order.includes('증권') || order.includes('보험')) order = order.filter((x) => x !== '금융');
+  if (order.includes('보안전문')) order = order.filter((x) => x !== '대기업' || !t.includes('보안전문'));
+  if (order.includes('헤드헌팅')) order = ['헤드헌팅', ...order.filter((x) => x !== '헤드헌팅')];
+  return order.slice(0, max).map((x, i) => {
+    const [label, cls] = CORP_BADGE[x];
+    const hint = x !== '헤드헌팅' && order[0] === '헤드헌팅' && i > 0 ? ' 추정' : '';
+    return `<span class="cb ${cls}">${esc(label + hint)}</span>`;
+  }).join('');
+}
+const srcCount = (j) => new Set((j.links || []).map((l) => l.source)).size || 1;
+function jobCard(j, i) {
+  const n = dday(j.deadline);
+  const isSaved = !!saved[j.id];
+  const top = j.fit.reasons.slice(0, 3);
+  return `<article class="card job ${urgency(j) === 'urgent' ? 'is-urgent' : ''}" data-open="${esc(j.id)}">
+    <div class="meta">
+      ${state.f.sort === 'fit' && i < 3 && state.tab === 'jobs' ? `<span class="rank">${i + 1}위</span>` : ''}
+      ${isNew(j) ? '<span class="badge-new">NEW</span>' : ''}
+      ${ddPill(j)}${j.deadline ? `<span class="ddate">~${esc(j.deadline.slice(5).replace('-', '/'))}</span>` : ''}
+      <span>· ${esc(SRC[j.source] || j.source)}${srcCount(j) > 1 ? ` 외 ${srcCount(j) - 1}곳` : ''}</span>
+      ${applied[j.id] ? '<span class="tag ok">지원함</span>' : ''}
+      <span style="margin-left:auto"><button class="star ${isSaved ? 'on' : ''}" data-save="${esc(j.id)}" aria-label="관심 공고">${isSaved ? '★' : '☆'}</button></span>
+    </div>
+    <div>
+      <h3>${esc(j.title)}</h3>
+      <div class="co"><span class="cbs">${corpBadges(j)}</span>${esc(j.company)}${j.location ? ` · ${esc(j.location)}` : ''}</div>
+    </div>
+    <div class="fit ${j.fit.tier}"><b>${j.fit.score}</b><small>${esc(j.fit.label)}</small></div>
+    <div class="tags">
+      <span class="tag ${j.role}">${ROLE[j.role]}</span>
+      ${j.domains.map((d) => `<span class="tag ${d === 'cloud' ? 'cloud' : ''}">${DOM[d]}</span>`).join('')}
+      ${j.expText ? `<span class="tag">${esc(j.expText)}</span>` : ''}
+    </div>
+    <div class="why">${top.map((r) => `<span class="${r.ok}">${esc(r.text)}</span>`).join('')}</div>
+  </article>`;
+}
+
+function viewJobs() {
+  const d = state.data;
+  const all = d.jobs.filter((j) => !j.deadline || j.deadline >= todayStr());
+  const list = filtered();
+  const count = (fn) => all.filter(fn).length;
+  const fresh = count(isNew);
+  const soonList = all.filter((j) => { const n = dday(j.deadline); return n !== null && n <= 7; })
+    .sort((a, b) => (urgency(a) === 'urgent' ? 0 : 1) - (urgency(b) === 'urgent' ? 0 : 1) || b.fit.score - a.fit.score);
+  const urgentN = soonList.filter((j) => dday(j.deadline) <= 3).length;
+  const strong = count((j) => j.fit.score >= 80);
+  const next = new Date(d.generatedAt);
+  next.setUTCMinutes(7, 0, 0);
+  if (next <= new Date(d.generatedAt)) next.setUTCHours(next.getUTCHours() + 1);
+  const mins = Math.max(0, Math.round((next - Date.now()) / 60000));
+  const roleN = (r) => filtered({ ignore: 'role' }).filter((j) => r === 'all' || j.role === r).length;
+  const f = state.f;
+  const chip = (k, v, label) => `<button class="chip ${f[k] === v ? 'on' : ''}" data-f="${k}" data-v="${esc(v)}">${esc(label)}</button>`;
+  const yrs = yearsFrom(profile.start);
+
+  return `
+  <section class="card hero">
+    <div class="hero-top"><span><i class="dot"></i>${fmtTime(d.generatedAt)} 수집 · ${ago(d.generatedAt)}</span><span>다음 자동 수집 약 ${mins}분 후</span></div>
+    <h1>공고 ${all.length}건 중 <em>나에게 잘 맞는 공고 ${strong}건</em>${fresh && fresh < all.length ? `, 새 공고 ${fresh}건` : ''}</h1>
+    <div class="stats">
+      <button class="stat ${f.role === 'diag' && f.dom === 'cloud' ? 'on' : ''}" data-quick="cloud"><small>클라우드 진단</small><b class="p">${count((j) => j.role === 'diag' && j.domains.includes('cloud'))}</b></button>
+      <button class="stat ${f.role === 'diag' && f.dom === 'all' ? 'on' : ''}" data-quick="diag"><small>인프라·웹 진단</small><b>${count((j) => j.role === 'diag' && !j.domains.includes('cloud'))}</b></button>
+      <button class="stat ${f.role === 'manager' ? 'on' : ''}" data-quick="manager"><small>보안 담당자</small><b>${count((j) => j.role === 'manager')}</b></button>
+      <button class="stat ${f.exp === 'mine' ? 'on' : ''}" data-quick="mine"><small>내 연차(${Math.floor(yrs)}년차) 맞춤</small><b>${count((j) => j.fit.parts.exp >= 18)}</b></button>
+    </div>
+  </section>
+
+  ${soonList.length ? `<section class="soon">
+    <div class="soon-h"><b>⏰ 마감 임박</b><span>3일 이내 <em>${urgentN}</em>건 · 7일 이내 ${soonList.length}건</span>
+      <button class="link" data-f="due" data-v="7">모두 보기 ›</button></div>
+    <div class="soon-row">${soonList.slice(0, 12).map((j) => `<button class="soon-c ${urgency(j)}" data-open="${esc(j.id)}">
+      <span class="top">${ddPill(j)}<i class="fitmini ${j.fit.tier}">${j.fit.score}</i></span>
+      <b>${esc(j.title)}</b><small><span class="cbs">${corpBadges(j, 1)}</span>${esc(j.company)}</small></button>`).join('')}</div>
+  </section>` : ''}
+  ${!profile.start ? `<button class="card setup" data-tab="profile"><b>내 프로필을 설정하면 적합도 순위가 정확해져요</b><span>입사일, 현 직장, 역량을 입력하거나 다른 기기에서 복사한 프로필 코드를 붙여넣으세요 ›</span></button>` : ''}
+  <label class="search"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
+    <input id="q" type="search" placeholder="회사, 직무, 기술(AWS, ISMS…) 검색" value="${esc(f.q)}" enterkeyhint="search" /></label>
+
+  <div class="seg">
+    ${['all', 'diag', 'manager', 'other'].map((r) => `<button class="${f.role === r ? 'on' : ''}" data-f="role" data-v="${r}">${r === 'all' ? '전체' : ROLE[r]}<span class="n">${roleN(r)}</span></button>`).join('')}
+  </div>
+  <div class="frow"><label>분야</label><div class="chips">${chip('dom', 'all', '전체')}${chip('dom', 'cloud', '☁ 클라우드')}${chip('dom', 'infra', '인프라')}${chip('dom', 'web', '웹/앱')}</div></div>
+  <div class="frow"><label>연차</label><div class="chips">${chip('exp', 'all', '전체')}${Object.entries(EXP_BUCKETS).map(([k, v]) => chip('exp', k, v)).join('')}</div></div>
+  <div class="frow"><label>기업</label><div class="chips">${chip('corp', 'all', '전체')}${CORPS.map((c) => chip('corp', c, c)).join('')}</div></div>
+  <div class="frow"><label>마감</label><div class="chips">${chip('due', 'all', '전체')}${chip('due', '3', '⏰ 3일 이내')}${chip('due', '7', '7일 이내')}${chip('due', '14', '2주 이내')}${chip('due', 'none', '상시채용')}</div></div>
+
+  <div class="listhead">
+    <h2>${f.sort === 'fit' ? '내 경력 적합도 순' : f.sort === 'new' ? '최신 순' : '마감 임박 순'}<span>${list.length}건</span></h2>
+    <select class="sort" id="sort" aria-label="정렬">
+      <option value="fit" ${f.sort === 'fit' ? 'selected' : ''}>적합도순</option>
+      <option value="new" ${f.sort === 'new' ? 'selected' : ''}>최신순</option>
+      <option value="deadline" ${f.sort === 'deadline' ? 'selected' : ''}>마감임박순</option>
+    </select>
+  </div>
+  <div class="list">
+    ${list.length ? list.slice(0, state.limit).map(jobCard).join('') : '<div class="empty"><b>조건에 맞는 공고가 없어요</b>필터를 줄여 보세요.</div>'}
+  </div>
+  ${list.length > state.limit ? `<button class="more" id="more">더 보기 (${list.length - state.limit}건)</button>` : ''}`;
+}
+
+// ── 화면: 상세 ─────────────────────────────────────
+function highlight(text) {
+  let t = esc(text);
+  for (const s of SKILLS) {
+    if (!profile.skills.includes(s.k)) continue;
+    t = t.replace(new RegExp(s.re.source, 'gi'), (m) => `<mark>${m}</mark>`);
+  }
+  return t;
+}
+function viewDetail(j) {
+  const d = j.detail || {};
+  const fit = j.fit;
+  const n = dday(j.deadline);
+  const sal = j.salary || {};
+  const yrs = yearsFrom(profile.start);
+  const ringColor = { s: 'var(--primary)', a: 'var(--amber)', b: 'var(--blue)', c: 'var(--ink-3)' }[fit.tier];
+  const addr = j.address || d.address || j.location;
+  const list = (arr) => `<ul>${arr.map((x) => `<li>${highlight(x)}</li>`).join('')}</ul>`;
+  const section = (title, arr) => (arr?.length ? `<section class="card sec"><h2><i></i>${title}</h2>${list(arr)}</section>` : '');
+  const parts = [
+    ['직무', fit.parts.role, 30],
+    ['연차', fit.parts.exp, 20],
+    ['역량', fit.parts.skill, 25],
+    ['우대', fit.parts.pref, 5],
+    ['기업 수준', fit.parts.corp, 20],
+  ];
+  const isSaved = !!saved[j.id];
+  const isApplied = !!applied[j.id];
+  let salaryMain = '';
+  if (sal.posted) salaryMain = `${won(sal.posted[0])}${sal.posted[1] !== sal.posted[0] ? '~' + won(sal.posted[1]) : ''}만원 (공고)`;
+  else if (sal.estimate) {
+    const k = Math.pow(1.05, yrs - 3); // 3년차 기준 범위를 내 연차로 보정 (1년당 약 5%)
+    const r = (v) => Math.round((v * k) / 100) * 100;
+    salaryMain = `약 ${won(r(sal.estimate[0]))}~${won(r(sal.estimate[1]))}만원`;
+  }
+  return `
+  <div class="detail">
+    <button class="back" data-back>‹ 목록으로</button>
+    <div class="d-grid"><div class="d-left">
+    <section class="card d-head">
+      <div class="co"><span class="cbs">${corpBadges(j, 3)}</span>${esc(j.company)}${j.group ? ` · ${esc(j.group)}` : ''}${d.companyKind ? ` · ${esc(d.companyKind)}` : ''}${d.companySize ? ` · ${esc(d.companySize)}` : ''}</div>
+      <h1>${esc(j.title)}</h1>
+      <div class="tags" style="display:flex;flex-wrap:wrap;gap:5px">
+        <span class="tag ${j.role}">${ROLE[j.role]}</span>
+        ${j.domains.map((x) => `<span class="tag ${x === 'cloud' ? 'cloud' : ''}">${DOM[x]}</span>`).join('')}
+        ${isNew(j) ? '<span class="badge-new">NEW</span>' : ''}
+      </div>
+    </section>
+
+    <section class="card d-fit">
+      <div class="ring" style="--v:${fit.score};--ring:${ringColor}"><div><b>${fit.score}</b><small>${esc(fit.label)}</small></div></div>
+      <div class="why">${fit.reasons.map((r) => `<span class="${r.ok}">${esc(r.text)}</span>`).join('')}</div>
+    </section>
+
+    <div class="facts">
+      <div class="fact"><small>지원 마감</small><b>${ddPill(j)}</b><div class="sub">${esc(j.deadline ? `${j.deadline} (${['일','월','화','수','목','금','토'][new Date(j.deadline + 'T00:00:00Z').getUTCDay()]})${n > 0 ? ` · ${n}일 남음` : ''}` : j.deadlineLabel || '확인 필요')}</div>
+        ${j.deadline && j.postedAt && n >= 0 ? `<div class="left"><i style="width:${Math.max(4, Math.min(100, 100 - (n / Math.max(1, dday(j.deadline) - dday(j.postedAt))) * 100))}%"></i></div>` : ''}</div>
+      <div class="fact"><small>경력 요건</small><b>${esc(j.expText || '원문 확인')}</b><div class="sub">내 경력 ${yrs.toFixed(1)}년</div></div>
+      <div class="fact"><small>직무</small><b>${ROLE[j.role]}${j.domains.length ? ' · ' + j.domains.map((x) => DOM[x]).join('/') : ''}</b><div class="sub">${esc((j.detail?.skills || []).slice(0, 3).join(', ') || (j.sectors || '').split(',').slice(0, 3).join(', '))}</div></div>
+      <div class="fact"><small>내 연차 예상 연봉</small><b>${esc(salaryMain || '정보 없음')}</b><div class="sub">${sal.posted ? '' : sal.estimate ? `${esc(sal.basis)} 기준 ${Math.floor(yrs)}년차 추정치` : ''}${sal.postedText && !sal.posted ? ` · 공고: ${esc(sal.postedText)}` : ''}${sal.companyAvg ? ` · 회사 평균 ${won(sal.companyAvg)}만원` : ''}</div></div>
+      <div class="fact wide"><small>근무지</small><b>${esc(addr || '원문 확인')}</b>${addr ? `<a class="map" href="https://map.naver.com/p/search/${encodeURIComponent(addr)}" target="_blank" rel="noopener">지도 ›</a>` : ''}</div>
+    </div>
+
+    </div><div class="d-right">
+    ${section('주요 업무', d.duties)}
+    ${section('필요 역량 (자격 요건)', d.requirements)}
+    ${d.skills?.length ? `<section class="card sec"><h2><i></i>요구 스킬</h2><div class="wrap">${d.skills.map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div></section>` : ''}
+    ${section('우대 사항', d.preferred)}
+    ${!d.hasDetail ? `<section class="card sec"><div class="note">이 공고는 본문이 이미지이거나 외부 페이지라 자동 요약을 못 했어요. 아래 <b>원문 보기</b>에서 자격 요건을 확인해 주세요.</div></section>` : ''}
+
+    <section class="card sec"><h2><i></i>적합도 계산</h2>
+      <div class="bars">${parts.map(([k, v, m]) => `<span>${k}</span><div class="b"><i style="width:${Math.max(0, (v / m) * 100)}%"></i></div><span class="v">${v}/${m}</span>`).join('')}
+      ${fit.parts.gap ? `<span>보완</span><div></div><span class="v" style="color:var(--primary)">${fit.parts.gap}</span>` : ''}</div>
+    </section>
+
+    <section class="card sec"><h2><i></i>이 공고가 올라온 곳 ${j.links?.length > 1 ? `<span class="tag">${j.links.length}곳 · 하나로 합침</span>` : ''}</h2>
+      <div class="links">${(j.links || [{ source: j.source, url: j.url }]).map((l) => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(SRC[l.source] || l.source)} ↗</a>`).join('')}</div>
+      ${j.links?.length > 1 ? `<p class="note" style="margin:10px 0 0">사람인·잡코리아·원티드 등에 같은 회사의 같은 포지션이 따로 올라와 있어서 하나로 정리했어요. 어느 링크로 지원해도 같은 공고예요.</p>` : ''}
+    </section>
+    </div></div>
+  </div>
+  <div class="actionbar"><div>
+    <button class="btn ${isSaved ? 'on' : ''}" data-save="${esc(j.id)}">${isSaved ? '★ 관심' : '☆ 관심'}</button>
+    <button class="btn ${isApplied ? 'done' : ''}" data-apply="${esc(j.id)}">${isApplied ? '✓ 지원함' : '지원 완료'}</button>
+    <a class="btn primary" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">원문 보고 지원하기 ↗</a>
+  </div></div>`;
+}
+
+// ── 화면: 마감 달력 ─────────────────────────────────
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+function viewCalendar() {
+  const today = todayStr();
+  const c = state.cal;
+  if (!c.ym) c.ym = today.slice(0, 7);
+  if (!c.sel) c.sel = today;
+  const [y, m] = c.ym.split('-').map(Number);
+  let jobs = filtered({ ignore: 'due' }).filter((j) => j.deadline);
+  if (c.savedOnly) jobs = jobs.filter((j) => saved[j.id] || applied[j.id]);
+  const byDay = new Map();
+  for (const j of jobs) {
+    if (!byDay.has(j.deadline)) byDay.set(j.deadline, []);
+    byDay.get(j.deadline).push(j);
+  }
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells = [];
+  for (let i = 0; i < first.getUTCDay(); i++) cells.push('<div class="cd blank"></div>');
+  for (let d = 1; d <= days; d++) {
+    const ds = `${c.ym}-${String(d).padStart(2, '0')}`;
+    const list = (byDay.get(ds) || []).sort((a, b) => b.fit.score - a.fit.score);
+    const best = list[0]?.fit.tier;
+    const n = dday(ds);
+    const cls = ['cd', ds === today ? 'today' : '', ds === c.sel ? 'sel' : '', n !== null && n < 0 ? 'past' : '', list.length ? 'has' : '', n !== null && n >= 0 && n <= 3 && list.length ? 'urgent' : ''].join(' ');
+    cells.push(`<button class="${cls}" data-day="${ds}"><span class="dn">${d}</span>${list.length ? `<span class="dots">${list.slice(0, 3).map((j) => `<i class="t-${j.fit.tier}"></i>`).join('')}</span><span class="cn">${list.length}</span>` : ''}</button>`);
+  }
+  const monthN = jobs.filter((j) => j.deadline.startsWith(c.ym) && j.deadline >= today).length;
+  const selList = (byDay.get(c.sel) || []).sort((a, b) => b.fit.score - a.fit.score);
+  const noDl = filtered({ ignore: 'due' }).filter((j) => !j.deadline).length;
+  const sd = new Date(c.sel + 'T00:00:00Z');
+  const nSel = dday(c.sel);
+  const activeF = ['role', 'dom', 'exp', 'corp'].filter((k) => state.f[k] !== 'all').length + (state.f.q ? 1 : 0);
+  return `<div class="cal-wrap"><div class="cal-col">
+  <section class="card cal">
+    <div class="cal-h">
+      <button class="icon-sm" data-cal="prev" aria-label="이전 달">‹</button>
+      <h2>${y}년 ${m}월</h2>
+      <button class="icon-sm" data-cal="next" aria-label="다음 달">›</button>
+      <button class="chip" data-cal="today" style="margin-left:auto">오늘</button>
+    </div>
+    <p class="cal-sub">이번 달 남은 마감 <b>${monthN}</b>건${activeF ? ` · 추천 탭 필터 ${activeF}개 적용 중` : ''}</p>
+    <div class="wrap" style="margin-bottom:8px"><button class="chip ${c.savedOnly ? 'on' : ''}" data-cal="saved">★ 관심·지원한 공고만</button></div>
+    <div class="cal-g">${WD.map((w, i) => `<div class="wd ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
+    <div class="legend"><span><i class="t-s"></i>매우 적합</span><span><i class="t-a"></i>적합</span><span><i class="t-b"></i>도전</span><span><i class="t-c"></i>낮음</span></div>
+  </section>
+  ${noDl ? `<p class="cal-sub" style="margin-top:14px">마감일이 없는 상시·채용시 마감 공고 ${noDl}건은 추천 탭의 '마감 → 상시채용'에서 볼 수 있어요.</p>` : ''}
+  </div><div class="day-col">
+  <div class="listhead"><h2>${sd.getUTCMonth() + 1}월 ${sd.getUTCDate()}일 (${WD[sd.getUTCDay()]}) 마감<span>${selList.length}건${nSel !== null && nSel >= 0 ? ` · ${nSel === 0 ? '오늘' : `D-${nSel}`}` : ''}</span></h2></div>
+  <div class="list one">${selList.length ? selList.map(jobCard).join('') : '<div class="empty"><b>이 날 마감되는 공고가 없어요</b>점이 있는 날짜를 눌러 보세요.</div>'}</div>
+  </div></div>`;
+}
+
+// ── 화면: 관심 / 지원 현황 / 프로필 ──────────────────
+function viewSaved() {
+  const ids = Object.keys(saved);
+  if (!ids.length) return `<div class="empty"><b>관심 공고가 없어요</b>공고 카드의 ☆ 를 눌러 모아 보세요.</div>`;
+  const byId = new Map(state.data.jobs.map((j) => [j.id, j]));
+  const live = ids.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => b.fit.score - a.fit.score);
+  const gone = ids.filter((id) => !byId.has(id)).map((id) => saved[id]);
+  return `<div class="listhead"><h2>관심 공고<span>${ids.length}건</span></h2></div>
+    <div class="list">${live.map(jobCard).join('')}
+    ${gone.map((s) => `<article class="card app-item"><div class="t"><b>${esc(s.title)}</b><small>${esc(s.company)} · 목록에서 내려간 공고(마감)</small></div><a class="chip" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener">원문</a><button class="star on" data-unsave="${esc(s.id)}">★</button></article>`).join('')}</div>`;
+}
+const STATUSES = ['지원 완료', '서류 합격', '과제/코딩테스트', '1차 면접', '2차 면접', '처우 협의', '최종 합격', '불합격'];
+function viewApplied() {
+  const items = Object.values(applied).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (!items.length) return `<div class="empty"><b>아직 지원 기록이 없어요</b>공고 상세에서 <b>지원 완료</b>를 누르면 여기에서 진행 상황을 관리할 수 있어요.</div>`;
+  const byId = new Map(state.data.jobs.map((j) => [j.id, j]));
+  return `<div class="listhead"><h2>지원 현황<span>${items.length}건</span></h2></div><div class="list">
+    ${items.map((a) => `<article class="card app-item">
+      <div class="t" ${byId.has(a.id) ? `data-open="${esc(a.id)}"` : ''}><b>${esc(a.title)}</b><small>${esc(a.company)} · ${esc(a.date)} 지원${a.fit ? ` · 적합도 ${a.fit}` : ''}</small></div>
+      <select data-status="${esc(a.id)}">${STATUSES.map((s) => `<option ${a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    </article>`).join('')}</div>`;
+}
+function viewProfile() {
+  const yrs = yearsFrom(profile.start);
+  const allSkills = [...new Set([...SKILLS.map((s) => s.k), ...GAPS.map((g) => g.k)])];
+  const d = state.data;
+  return `
+  <section class="card form">
+    <h2>내 정보는 이 기기에만 저장돼요</h2>
+    <p>입사일, 현 직장, 역량, 자격증은 이 브라우저에만 저장되고 서버나 GitHub로 보내지 않아요. 다른 기기(휴대폰↔PC)에서도 쓰려면 프로필 코드를 복사해서 그 기기의 이 화면에 붙여넣으세요.</p>
+    <div class="addrow"><button id="pCopy">프로필 코드 복사</button><input type="text" id="pCode" placeholder="여기에 프로필 코드 붙여넣기" /><button id="pApply">적용</button></div>
+  </section>
+  <section class="card form">
+    <h2>경력 시작일</h2>
+    <p>적합도의 연차 계산에 써요. ${profile.start ? `현재 <b>${yrs.toFixed(1)}년</b> (${Math.floor(yrs)}년차)` : '<b>아직 설정하지 않아서 3년차 기준으로 계산하고 있어요.</b>'}</p>
+    <input type="date" id="pStart" value="${esc(profile.start)}" />
+  </section>
+  <section class="card form">
+    <h2>현 직장</h2>
+    <p>이 회사 공고는 맨 아래로, 보안 전문 업체 공고는 순위를 낮추고, 대기업·금융권 인하우스 공고는 순위를 높여요.</p>
+    <input type="text" id="pCur" value="${esc(profile.current)}" placeholder="예: ○○회사 (비워 두면 적용 안 함)" />
+  </section>
+  <section class="card form">
+    <h2>내 역량</h2>
+    <p>내가 가진 역량을 켜 두세요. 켜 둔 역량이 공고 요건과 겹칠수록 적합도가 올라가요. 개발, 관제 같은 항목을 켜면 '보완 필요'에서 빠져요.</p>
+    <button class="chip" id="pReset" style="align-self:flex-start">기본값으로 되돌리기</button>
+    <div class="wrap">${allSkills.map((k) => `<button class="chip ${profile.skills.includes(k) ? 'on' : ''}" data-skill="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+  </section>
+  <section class="card form">
+    <h2>보유 자격증</h2>
+    <p>우대사항에 있는 자격증과 맞으면 표시해 줘요. (예: 정보보안기사, AWS Security, OSCP)</p>
+    <div class="wrap">${profile.certs.map((c) => `<button class="chip on" data-cert="${esc(c)}">${esc(c)} ✕</button>`).join('') || '<span class="tag">아직 없음</span>'}</div>
+    <div class="addrow"><input type="text" id="certIn" placeholder="자격증 이름" /><button id="certAdd">추가</button></div>
+  </section>
+  <section class="card form">
+    <h2>화면</h2>
+    <div class="wrap"><button class="chip ${document.documentElement.dataset.theme === 'dark' ? 'on' : ''}" data-theme-set="dark">다크 모드</button><button class="chip ${document.documentElement.dataset.theme === 'light' ? 'on' : ''}" data-theme-set="light">라이트 모드</button></div>
+  </section>
+  <section class="card form">
+    <h2>수집 상태</h2>
+    <div class="src-status">
+      <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</span>
+      ${d.sources.map((s) => `<span class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '●' : '○'} ${esc(s.name)} ${s.count}건${s.ok ? '' : ' (이번 수집 실패, 이전 결과 유지)'}</span>`).join('')}
+      <span>검색 키워드: ${esc(d.keywords.join(', '))}</span>
+    </div>
+  </section>`;
+}
+
+// ── 렌더 ───────────────────────────────────────────
+function render() {
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab && !state.job));
+  document.getElementById('cntSaved').textContent = Object.keys(saved).length || '';
+  document.getElementById('cntApplied').textContent = Object.keys(applied).length || '';
+  // 달력 탭 배지: 3일 안에 마감되는 적합(65점↑) 공고 수
+  document.getElementById('cntUrgent').textContent = state.data ? state.data.jobs.filter((j) => urgency(j) === 'urgent' && dday(j.deadline) >= 0 && j.fit.score >= 65).length || '' : '';
+  if (!state.data) {
+    $app.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    return;
+  }
+  document.body.dataset.view = state.job ? 'detail' : state.tab;
+  if (state.job) {
+    const j = state.data.jobs.find((x) => x.id === state.job);
+    if (j) {
+      $app.innerHTML = viewDetail(j);
+      document.title = `${j.company} · ${j.title} | CRIMSON RADAR`;
+      return;
+    }
+    const s = applied[state.job] || saved[state.job];
+    $app.innerHTML = `<button class="back" data-back>‹ 뒤로</button><div class="empty"><b>목록에서 내려간 공고예요</b>${s ? `<a class="more" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener">원문 열기 ↗</a>` : ''}</div>`;
+    return;
+  }
+  document.title = 'CRIMSON RADAR · 보안 진단 채용 레이더';
+  $app.innerHTML = { jobs: viewJobs, calendar: viewCalendar, saved: viewSaved, applied: viewApplied, profile: viewProfile }[state.tab]();
+}
+
+// ── 이벤트 ─────────────────────────────────────────
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, [data-open], a');
+  if (!t) return;
+  const ds = t.dataset;
+  if (ds.save) {
+    e.stopPropagation();
+    const j = state.data.jobs.find((x) => x.id === ds.save);
+    if (saved[ds.save]) delete saved[ds.save];
+    else if (j) saved[ds.save] = snap(j);
+    store.set('cr.saved', saved);
+    toast(saved[ds.save] ? '관심 공고에 담았어요' : '관심 공고에서 뺐어요');
+    return render();
+  }
+  if (ds.unsave) {
+    delete saved[ds.unsave];
+    store.set('cr.saved', saved);
+    return render();
+  }
+  if (ds.apply) {
+    const j = state.data.jobs.find((x) => x.id === ds.apply);
+    if (applied[ds.apply]) delete applied[ds.apply];
+    else if (j) applied[ds.apply] = { ...snap(j), status: '지원 완료', date: todayStr() };
+    store.set('cr.applied', applied);
+    toast(applied[ds.apply] ? '지원 현황에 기록했어요' : '지원 기록을 지웠어요');
+    return render();
+  }
+  if (ds.open) {
+    if (e.target.closest('a')) return;
+    listScroll = window.scrollY;
+    return go({ job: ds.open });
+  }
+  if ('back' in ds) {
+    if ((history.state?.depth || 0) > 0) return history.back();
+    return go({ job: null }, { replace: true });
+  }
+  if (ds.tab) return go({ tab: ds.tab, job: null });
+  if (ds.nav === 'home') {
+    e.preventDefault();
+    Object.assign(state.f, { role: 'all', dom: 'all', exp: 'all', corp: 'all', q: '' });
+    return go({ tab: 'jobs', job: null });
+  }
+  if (ds.f) return setFilter(ds.f, ds.v);
+  if (ds.quick) {
+    const q = ds.quick;
+    const on = t.classList.contains('on');
+    Object.assign(state.f, { role: 'all', dom: 'all', exp: 'all' });
+    if (!on) {
+      if (q === 'cloud') Object.assign(state.f, { role: 'diag', dom: 'cloud' });
+      if (q === 'diag') state.f.role = 'diag';
+      if (q === 'manager') state.f.role = 'manager';
+      if (q === 'mine') state.f.exp = 'mine';
+    }
+    history.replaceState(history.state, '', urlFor(state));
+    return render();
+  }
+  if (ds.day) {
+    state.cal.sel = ds.day;
+    render();
+    if (window.innerWidth < 1024) document.querySelector('.day-col .listhead')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (ds.cal) {
+    const c = state.cal;
+    if (ds.cal === 'saved') c.savedOnly = !c.savedOnly;
+    else if (ds.cal === 'today') { c.ym = todayStr().slice(0, 7); c.sel = todayStr(); }
+    else {
+      const [y, m] = c.ym.split('-').map(Number);
+      const d = new Date(Date.UTC(y, m - 1 + (ds.cal === 'next' ? 1 : -1), 1));
+      c.ym = d.toISOString().slice(0, 7);
+    }
+    return render();
+  }
+  if (t.id === 'more') {
+    state.limit += 40;
+    return render();
+  }
+  if (ds.skill) {
+    const k = ds.skill;
+    profile.skills = profile.skills.includes(k) ? profile.skills.filter((x) => x !== k) : [...profile.skills, k];
+    store.set('cr.profile', profile);
+    refit();
+    return render();
+  }
+  if (ds.cert) {
+    profile.certs = profile.certs.filter((c) => c !== ds.cert);
+    store.set('cr.profile', profile);
+    refit();
+    return render();
+  }
+  if (t.id === 'pCopy') {
+    const code = encodeProfile(profile);
+    const done = () => toast('프로필 코드를 복사했어요. 다른 기기의 내 프로필에 붙여넣으세요');
+    (navigator.clipboard?.writeText(code) || Promise.reject()).then(done).catch(() => {
+      const el = document.getElementById('pCode');
+      el.value = code;
+      el.select();
+      toast('코드를 길게 눌러 복사해 주세요');
+    });
+    return;
+  }
+  if (t.id === 'pApply') {
+    try {
+      profile = decodeProfile(document.getElementById('pCode').value);
+      store.set('cr.profile', profile);
+      refit();
+      toast('프로필을 적용했어요');
+      return render();
+    } catch {
+      return toast('프로필 코드가 올바르지 않아요');
+    }
+  }
+  if (t.id === 'pReset') {
+    profile = { ...DEFAULT_PROFILE };
+    store.set('cr.profile', profile);
+    refit();
+    toast('기본 프로필로 되돌렸어요');
+    return render();
+  }
+  if (t.id === 'certAdd') {
+    const v = document.getElementById('certIn').value.trim();
+    if (v && !profile.certs.includes(v)) profile.certs.push(v);
+    store.set('cr.profile', profile);
+    refit();
+    return render();
+  }
+  if (ds.themeSet) return setTheme(ds.themeSet);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'q') {
+    state.f.q = e.target.value;
+    clearTimeout(window.__qT);
+    window.__qT = setTimeout(() => {
+      history.replaceState(history.state, '', urlFor(state));
+      const pos = e.target.selectionStart;
+      render();
+      const q = document.getElementById('q');
+      q.focus();
+      q.setSelectionRange(pos, pos);
+    }, 250);
+  }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'sort') setFilter('sort', e.target.value);
+  if (e.target.dataset.status) {
+    applied[e.target.dataset.status].status = e.target.value;
+    store.set('cr.applied', applied);
+    toast(`상태를 '${e.target.value}'(으)로 바꿨어요`);
+  }
+  if (e.target.id === 'pCur') {
+    const v = e.target.value.trim();
+    profile.current = v;
+    profile.currentRe = companyPattern(v);
+    store.set('cr.profile', profile);
+    refit();
+    render();
+  }
+  if (e.target.id === 'pStart' && e.target.value) {
+    profile.start = e.target.value;
+    store.set('cr.profile', profile);
+    refit();
+    render();
+  }
+});
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => go({ tab: b.dataset.tab, job: null })));
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  store.set('cr.theme', t);
+  try { localStorage.setItem('cr.theme', t); } catch {}
+  document.querySelector('meta[name=theme-color]').content = '#1A0C0F';
+  render();
+}
+document.getElementById('btnTheme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+// ── 지금 업데이트 ───────────────────────────────────
+const $ref = document.getElementById('btnRefresh');
+async function manualRefresh() {
+  if ($ref.classList.contains('spin')) return;
+  $ref.classList.add('spin');
+  const before = state.data?.generatedAt;
+  try {
+    const r = await fetch('api/refresh', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    toast(j.message || (r.ok ? '수집을 요청했어요' : '업데이트 요청에 실패했어요'), 3500);
+    if (!r.ok) {
+      await load(true);
+      render();
+      return;
+    }
+    // 새 데이터가 배포될 때까지 15초마다 확인 (최대 8분)
+    const until = Date.now() + 8 * 60e3;
+    while (Date.now() < until) {
+      await new Promise((res) => setTimeout(res, 15000));
+      const d = await load(true).catch(() => null);
+      if (d && d.generatedAt !== before) {
+        render();
+        toast(`업데이트 완료: 공고 ${d.jobs.length}건`);
+        return;
+      }
+    }
+    toast('수집이 아직 진행 중이에요. 잠시 후 다시 확인해 주세요.');
+  } catch {
+    await load(true).catch(() => null);
+    render();
+    toast('업데이트 서버에 연결하지 못해 최신 데이터만 다시 불러왔어요', 3500);
+  } finally {
+    $ref.classList.remove('spin');
+  }
+}
+$ref.addEventListener('click', manualRefresh);
+
+// 열어 둔 채로 있으면 10분마다, 다시 화면을 켤 때마다 새 데이터 확인
+setInterval(() => load(true).then(render).catch(() => {}), 10 * 60e3);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') load(true).then(() => !state.job && render()).catch(() => {});
+});
+
+// ── 시작 ───────────────────────────────────────────
+readUrl();
+history.replaceState({ tab: state.tab, job: state.job, depth: history.state?.depth || 0 }, '', urlFor(state));
+render();
+load()
+  .then(render)
+  .catch((e) => {
+    $app.innerHTML = `<div class="empty"><b>데이터를 불러오지 못했어요</b>${esc(e.message)}</div>`;
+  });

@@ -1,0 +1,136 @@
+// 파서/분류기 간단 테스트: node test/run-tests.js
+import assert from 'node:assert/strict';
+import * as saramin from '../scraper/sources/saramin.js';
+import * as jobkorea from '../scraper/sources/jobkorea.js';
+import * as incruit from '../scraper/sources/incruit.js';
+import * as wanted from '../scraper/sources/wanted.js';
+import { classify, isRelevant, parseExperience, parseDeadline, companyTypesOf } from '../scraper/classify.js';
+import { buildJobs } from '../scraper/run.js';
+
+const NOW = new Date('2026-12-14T19:00:00Z'); // KST 2026-12-15 04:00
+let n = 0;
+const t = (name, fn) => { fn(); n++; console.log('✓', name); };
+
+const SARAMIN = `<div class="item_recruit" value="55718108"><div class="area_job"><h2 class="job_tit"><a title="클라우드 보안 진단 컨설턴트 (경력 3~7년)" href="/zf_user/jobs/relay/view?rec_idx=55718108"><span>클라우드 보안 진단 컨설턴트 (경력 3~7년)</span></a></h2>
+<div class="job_date"><span class="date">~12/21(월)</span></div>
+<div class="job_condition"><span><a>서울</a> <a>영등포구</a></span> <span>경력 3~7년</span> <span>대졸↑</span> <span>정규직</span></div>
+<div class="job_sector"><b><a>보안컨설팅</a></b>, <a>취약점진단</a> 외 <span class="job_day">등록일 26/12/10</span></div></div>
+<div class="area_corp"><strong class="corp_name"><a> 삼성화재해상보험(주) </a></strong></div></div>`;
+
+const JOBKOREA = `<div class="flex w-full gap-5 p-7"><div class="isolate w-full"><div><span class="font-semibold text-typo-c1-13 text-brand-primary">믿고보는 대기업</span></div>
+<a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50473122?Oem_Code=C1"><span class="truncate font-semibold text-typo-b1-18 text-gray900">퍼블릭클라우드 보안 Technical Architect</span></a>
+<span><a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50473122?x"><span class="truncate text-gray700 text-typo-b2-16">현대오토에버㈜</span><span class="flex-shrink-0 text-gray500 text-typo-c3-11">현대자동차그룹</span></a></span>
+<span class="truncate text-gray900 text-typo-b4-14">서울 강남구</span><span class="truncate text-gray900 text-typo-b4-14">솔루션·SI·CRM·ERP, 보안엔지니어</span>
+<span class="flex-shrink-0 text-gray700 text-typo-c1-13">경력3년↑</span><span class="text-gray700 text-typo-c1-13">12/02(수) 등록</span><span class="text-gray700 text-typo-c1-13">•</span><span class="text-typo-c1-13 text-gray700">12/28(월) 마감</span></div></div>`;
+
+const INCRUIT = `<ul class="c_row" jobno="2611100003381"><li class="c_col"><div class="cell_first"><div class="cl_top"><a class="cpname">카카오페이증권(주)</a></div><div class="cl_btm"><a><span> 카카오그룹 </span></a></div></div>
+<div class="cell_mid"><div class="cl_top"><a href="https://job.incruit.com/jobdb_info/jobpost.asp?job=2611100003381"><span class="highlight">클라우드</span> <span class="highlight">보안</span> 담당자(시니어)</a></div>
+<div class="cl_md"><span>경기 성남시 분당구</span><span>경력 7년↑</span><span>학력무관</span><span>정규직</span></div><div class="cl_btm"><span>네트워크·보안엔지니어,</span> <span>응용개발자</span></div></div>
+<div class="cell_last"><div class="cl_btm"><span>채용시</span><span>(2026.11.10 등록)</span></div></div></li></ul>`;
+
+const WANTED = { data: [{ id: 403280, company: { name: '트러스트옵스랩스' }, position: 'Security Architect (5~10년)', annual_from: 5, annual_to: 10 }] };
+
+t('saramin parse', () => {
+  const [it] = saramin.parse(SARAMIN);
+  assert.equal(it.sourceId, '55718108');
+  assert.equal(it.company, '삼성화재해상보험(주)');
+  assert.equal(it.expText, '경력 3~7년');
+  assert.equal(it.location, '서울 영등포구');
+  const c = classify(it, NOW);
+  assert.equal(c.role, 'diag');
+  assert.deepEqual(c.domains, ['cloud']);
+  assert.ok(c.companyTypes.includes('보험') && c.companyTypes.includes('대기업') && c.companyTypes.includes('금융'));
+  assert.equal(c.deadline, '2026-12-21');
+  assert.equal(c.postedAt, '2026-12-10');
+  assert.equal(c.expMin, 3); assert.equal(c.expMax, 7);
+});
+
+t('jobkorea parse', () => {
+  const [it] = jobkorea.parse(JOBKOREA);
+  assert.equal(it.sourceId, '50473122');
+  assert.equal(it.title, '퍼블릭클라우드 보안 Technical Architect');
+  assert.equal(it.company, '현대오토에버㈜');
+  assert.equal(it.group, '현대자동차그룹');
+  assert.equal(it.expText, '경력3년↑');
+  const c = classify(it, NOW);
+  assert.equal(c.role, 'manager');
+  assert.equal(c.deadline, '2026-12-28');
+  assert.equal(c.postedAt, '2026-12-02');
+  assert.ok(c.companyTypes.includes('대기업'));
+});
+
+t('incruit parse', () => {
+  const [it] = incruit.parse(INCRUIT);
+  assert.equal(it.title, '클라우드 보안 담당자(시니어)');
+  assert.equal(it.expText, '경력 7년↑');
+  const c = classify(it, NOW);
+  assert.equal(c.role, 'manager');
+  assert.ok(c.companyTypes.includes('증권'));
+  assert.equal(c.deadlineLabel, '상시채용');
+  assert.equal(c.postedAt, '2026-11-10');
+});
+
+t('wanted parse', () => {
+  const [it] = wanted.parse(WANTED);
+  const c = classify(it, NOW);
+  assert.equal(c.expMin, 5); assert.equal(c.expMax, 10);
+  assert.equal(c.url, 'https://www.wanted.co.kr/wd/403280');
+});
+
+t('relevance filter', () => {
+  const ok = (title) => isRelevant({ title, sectors: '' });
+  assert.ok(ok('클라우드 보안 진단 컨설턴트'));
+  assert.ok(ok('인프라 취약점 진단 경력직'));
+  assert.ok(ok('정보보호 담당자 채용'));
+  assert.ok(!ok('보안요원 채용(주간)'));
+  assert.ok(!ok('진단검사의학과 임상병리사'));
+  assert.ok(!ok('클라우드 보안 솔루션 영업 담당'));
+  assert.ok(!ok('2027년 코닝정밀소재 대졸 정규직 신입 채용'));
+});
+
+t('experience parsing', () => {
+  assert.deepEqual(parseExperience('신입·경력1년↑'), { expMin: 0, expMax: null, expAny: false, newOnly: false });
+  assert.equal(parseExperience('경력무관').expAny, true);
+  assert.equal(parseExperience('신입').newOnly, true);
+  assert.equal(parseExperience('경력', 'Security Engineer (3년 이상)').expMin, 3);
+});
+
+t('deadline parsing', () => {
+  assert.equal(parseDeadline('~01/05(화)', NOW).deadline, '2027-01-05');
+  assert.equal(parseDeadline('오늘마감', NOW).deadline, '2026-12-15');
+  assert.equal(parseDeadline('상시채용', NOW).deadlineLabel, '상시채용');
+});
+
+t('company types', () => {
+  assert.deepEqual(companyTypesOf({ company: 'KB국민은행' }).sort(), ['금융', '대기업'].sort());
+  assert.ok(companyTypesOf({ company: '이글루코퍼레이션' }).includes('보안전문'));
+  assert.ok(companyTypesOf({ company: '금융보안원' }).includes('공공'));
+  assert.deepEqual(companyTypesOf({ company: '오늘의집' }), ['일반']);
+});
+
+t('merge duplicates across sources', () => {
+  const a = saramin.parse(SARAMIN)[0];
+  const b = { ...a, source: 'jobkorea', sourceId: '1', url: 'https://jk/1', title: '클라우드 보안 진단 컨설턴트(경력 3~7년)', company: '삼성화재해상보험㈜' };
+  const jobs = buildJobs([a, b], [], NOW);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].links.length, 2);
+  assert.equal(jobs[0].source, 'saramin');
+});
+
+console.log(`\n${n}개 테스트 통과`);
+
+import { sameJob } from '../scraper/classify.js';
+t('fuzzy same-job matching', () => {
+  const j = (company, title, expMin = 5) => ({ company, title, expMin });
+  assert.ok(sameJob(j('엔에이치엔클라우드(주)', '[NHN Cloud] 모의해킹 및 Red Team 운영'), j('엔에이치엔클라우드㈜', '모의해킹 및 Red Team 운영 (경력)')));
+  assert.ok(sameJob(j('에스케이쉴더스(주)', 'Cloud 보안 컨설팅 경력직 채용', 3), j('에스케이쉴더스㈜', 'Cloud 보안 컨설팅 경력 채용', 3)));
+  assert.ok(!sameJob(j('에스케이쉴더스㈜', 'Cloud 보안 컨설팅 경력직 채용', 3), j('에스케이쉴더스㈜', 'Cloud 보안 컨설팅 PM 경력직 채용', 7)));
+  assert.ok(!sameJob(j('(주)신한은행', '[신한은행] 취약점 진단/모의해킹 경력직 채용'), j('(주)신한은행', '[신한은행] 보안 인프라 아키텍트 경력직 채용')));
+});
+console.log(`\n${n}개 테스트 통과(추가 포함)`);
+t('do not merge different positions', () => {
+  const j = (company, title) => ({ company, title, expMin: 3 });
+  assert.ok(!sameJob(j('신세계I&C', '정보보안 분야 인재모집(보안진단)'), j('신세계I&C', '정보보안 분야 인재모집')));
+  assert.ok(!sameJob(j('(주)에이치알비즈코리아', '게임 및 웹 모의해킹/게임보안 분석 및 대응 담당/세계적 게임사'), j('(주)에이치알비즈코리아', '[악성코드 분석] 게임보안 분석 및 대응 담당/세계적 게임사')));
+  assert.ok(sameJob(j('㈜페이타랩', '[패스오더] `정보보호 담당자(전자금융 규제 대응)` 채용'), j('페이타랩(패스오더)', '정보보호 담당자(전자금융 규제 대응)')));
+});
