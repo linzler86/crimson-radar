@@ -6,7 +6,6 @@ import { KEYWORDS } from './config.js';
 import { isRelevant, classify, dedupKey, sameJob, companyKey, parseDeadline } from './classify.js';
 import * as saramin from './sources/saramin.js';
 import * as jobkorea from './sources/jobkorea.js';
-import * as wanted from './sources/wanted.js';
 import * as incruit from './sources/incruit.js';
 import { summarizeDetail } from './detail.js';
 import { fetchDetailText, closeBrowser, mapLimit } from './fetch-details.js';
@@ -16,7 +15,8 @@ const MAX_NEW_DETAILS = Number(process.env.MAX_NEW_DETAILS || 80); // 한 번에
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'public', 'data', 'jobs.json');
-const SOURCES = [saramin, jobkorea, wanted, incruit];
+// 원티드는 GitHub 서버에서 접속하면 차단(403)돼서 자동 수집에서 뺐어요.
+const SOURCES = [saramin, jobkorea, incruit];
 // 상세 본문을 가장 잘 주는 사이트를 대표 링크로 써요
 const SOURCE_PRIORITY = ['saramin', 'wanted', 'jobkorea', 'incruit'];
 
@@ -109,6 +109,9 @@ async function main() {
     res.errors.forEach((e) => console.log('  !', e));
   }
 
+  // 수집 대상에서 빠진 사이트의 예전 공고는 지워요
+  const active = new Set(SOURCES.map((s) => s.meta.id));
+  for (let i = raw.length - 1; i >= 0; i--) if (!active.has(raw[i].source)) raw.splice(i, 1);
   const jobs = buildJobs(raw, prev.jobs || []);
 
   // 상세 요약: 이전에 읽은 공고는 재사용하고, 새 공고만 상세 페이지를 열어요.
