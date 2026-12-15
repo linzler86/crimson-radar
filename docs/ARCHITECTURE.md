@@ -22,6 +22,7 @@ GitHub Actions (collect.yml)                    Vercel
 | `scraper/due.js` | 예약 실행 때 마지막 수집 후 55분 지났는지 |
 | `scraper/salary.js` | 기업 유형별 3년차 연봉 추정표 |
 | `scripts/peek.mjs` | jobs.json 요약 조회 (토큰 절약용) |
+| `scripts/ui-shots.mjs` | 화면 스크린샷 (모바일·데스크톱, 다크·라이트) |
 | `scripts/probes/` | 사이트 구조 진단 스크립트. `probe.yml`에서 `script` 입력으로 실행 |
 | `test/run-tests.js` | 파서·분류기 테스트 |
 
@@ -31,3 +32,14 @@ GitHub Actions (collect.yml)                    Vercel
 
 ## 적합도 (fit.js)
 직무 30 + 연차 20 + 역량 25 + 우대 5 + 기업 20 − 보완 필요. 기업 점수: 현 직장 −30, 보안전문 −8, 대기업·금융 인하우스 +20(SI 계열 14), 공공 14, IT·클라우드 10, 헤드헌팅 6, 일반 4.
+
+## Claude 작업 구조 (5칸)
+| 칸 | 위치 | 읽히는 때 |
+|---|---|---|
+| 안내 | `CLAUDE.md` (약 30줄) | 매 대화 시작 |
+| 상황별 규칙 | `.claude/rules/*.md` (`paths`로 범위 지정) | 해당 파일을 다룰 때만 |
+| 작업 절차 | `.claude/skills/<이름>/SKILL.md` | 평소엔 이름·설명만, 그 일을 할 때 전체 |
+| 보조 에이전트 | `.claude/agents/*.md` | 따로 일하고 요약만 돌려줌 |
+| 자동 메모리 | Claude Code 기본값(켜짐) | `/memory`로 확인 |
+- 금지 읽기: `.claude/settings.json`의 `permissions.deny` (jobs.json, lock 파일, 비밀 파일).
+- 개인 메모: `CLAUDE.local.md` (gitignore).

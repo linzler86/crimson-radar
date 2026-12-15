@@ -7,7 +7,7 @@
 - 매시 자동 수집(Vercel 예약 72개) + 수동 수집 + 진행률 표시
 - 필터 다중 선택, 기업 공식(인하우스) 필터, 수집 불가 사이트 바로가기
 - 디자인 토큰 시스템(`docs/DESIGN.md`)
-- 작업 구조: `CLAUDE.md`(지도) + `docs/` + `npm run peek` + `.claude/settings.json`(대용량 파일 읽기 차단)
+- 작업 구조 5칸: `CLAUDE.md` + `.claude/rules`(4) + `.claude/skills`(ship·run-collect·probe-site·add-source·ui-check) + `.claude/agents`(reviewer·log-reader) + 자동 메모리
 
 ## 다음 할 일
 - [x] 바로가기 링크 16곳을 보안 공고만 걸러진 주소로 (브라우저로 확인, `docs/SOURCES.md`)
@@ -16,5 +16,6 @@
 - [ ] (선택) recruiter.co.kr 쓰는 회사 `jobflex.js` TENANTS에 추가
 
 ## 사용자 확인 필요
+- (선택) PC의 `~/.claude/CLAUDE.md`에 모든 프로젝트 공통 규칙(말투·이름 규칙) 10~20줄
 - Vercel → Settings → Cron Jobs에 예약 72개 등록 확인
 - Vercel 환경 변수 `GH_TOKEN` 만료일

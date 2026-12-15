@@ -2,3 +2,7 @@ node_modules/
 .DS_Store
 .vercel
 .env*
+
+# 개인 메모(Claude가 읽지만 커밋하지 않음)
+CLAUDE.local.md
+.claude/settings.local.json

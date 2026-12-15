@@ -3,7 +3,11 @@
     "deny": [
       "Read(./public/data/jobs.json)",
       "Read(./package-lock.json)",
-      "Read(./node_modules/**)"
+      "Read(./node_modules/**)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/*.key)",
+      "Read(./**/*.pem)"
     ]
   }
 }
