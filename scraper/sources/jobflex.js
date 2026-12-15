@@ -35,7 +35,7 @@ function jsonText(o, out = []) {
 }
 
 export function parse(json, t) {
-  const list = findList(json) || [];
+  const list = (Array.isArray(json.list) ? json.list : findList(json)) || [];
   return list
     .filter((p) => SEC.test(p.title || ''))
     .map((p) => ({
@@ -69,7 +69,7 @@ export async function collect() {
     const text = await r.text();
     if (!r.ok) throw new Error(`HTTP ${r.status} ${text.slice(0, 120)}`);
     const json = JSON.parse(text);
-    const all = findList(json);
+    const all = Array.isArray(json.list) ? json.list : findList(json);
     if (!all) throw new Error(`목록 형식을 알 수 없어요: ${text.slice(0, 150)}`);
     console.log(`  [jobflex] ${name}: 전체 ${all.length}건 · 첫 항목 ${JSON.stringify(all[0] || {}).slice(0, 200)}`);
     const items = parse(json, t);
