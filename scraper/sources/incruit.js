@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import iconv from 'iconv-lite';
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'incruit', name: '인크루트', links: [{ label: '인크루트', url: 'https://search.incruit.com/list/search.asp?col=job&kw=%C1%A4%BA%B8%BA%B8%BE%C8' }] };
+export const meta = { id: 'incruit', name: '인크루트', links: [{ label: '인크루트', url: 'https://search.incruit.com/list/search.asp?col=job&kw=%C1%A4%BA%B8%BA%B8%BE%C8', filtered: true }] };
 
 const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
 

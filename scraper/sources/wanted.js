@@ -1,6 +1,6 @@
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'wanted', name: '원티드', links: [{ label: '원티드', url: 'https://www.wanted.co.kr/search?query=%EC%A0%95%EB%B3%B4%EB%B3%B4%EC%95%88' }] };
+export const meta = { id: 'wanted', name: '원티드', links: [{ label: '원티드', url: 'https://www.wanted.co.kr/search?query=%EC%A0%95%EB%B3%B4%EB%B3%B4%EC%95%88', filtered: true }] };
 
 export function parse(json) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;

@@ -109,6 +109,9 @@ a { color: inherit; }
 .golinks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 .golink { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--primary-line); background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 650; text-decoration: none; }
 .src-status .bad .golinks { margin-left: 14px; }
+.golink:not(.sec) { border-color: var(--line); background: transparent; color: var(--ink-2); }
+.gohint { color: var(--ink-3); font-size: 12px; }
+.gohint b.sec { color: var(--primary); }
 .stat {
   border: 1px solid var(--line); background: var(--panel-2); border-radius: 14px; padding: 10px 10px 9px;
   text-align: left; cursor: pointer;

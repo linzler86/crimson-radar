@@ -436,7 +436,12 @@ function viewDetail(j) {
 }
 
 // 사이트 바로가기 링크 (수집 실패·수집 불가 사이트에서 공고를 직접 볼 수 있게)
-const siteLinks = (links) => (links || []).filter((l) => l.url).map((l) => `<a class="golink" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label || '공고 보기')} ↗</a>`).join('');
+// filtered: 보안 공고만 걸러진 주소 / 아니면 채용 홈(사이트에서 '보안' 검색 필요)
+const siteLinks = (links) => {
+  const ls = (links || []).filter((l) => l.url);
+  const html = ls.map((l) => `<a class="golink ${l.filtered ? 'sec' : ''}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc((l.label || '').replace(/\s*채용$/, ''))} ${l.filtered ? '보안 공고' : '채용 홈'} ↗</a>`).join('');
+  return html;
+};
 function naLine(u) {
   const links = u.links || (u.url ? [{ label: '공고 보기', url: u.url }] : []);
   return `<span class="na">✕ <b>${esc(u.name)}</b> — ${esc(u.reason)}<br><small>→ ${esc(u.how)}</small>${links.length ? `<span class="golinks">${siteLinks(links)}</span>` : ''}</span>`;
@@ -571,6 +576,7 @@ function viewProfile() {
       <b class="st-h">기업 공식 채용 사이트</b>
       ${d.sources.filter((s) => s.inhouse).map(srcLine).join('')}
       <b class="st-h">자동 수집하지 못하는 곳</b>
+      <small class="gohint">링크: <b class="sec">보안 공고</b>는 보안 공고만 걸러진 화면, <b>채용 홈</b>은 그 사이트에서 '보안'으로 검색해 주세요</small>
       ${(d.unsupported || []).map(naLine).join('')}
       <span>검색 키워드: ${esc(d.keywords.join(', '))}</span>
     </div>
