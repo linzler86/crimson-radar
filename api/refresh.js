@@ -2,10 +2,23 @@
 // Vercel 환경 변수: GH_TOKEN (Actions 읽기/쓰기 권한 토큰), GH_REPO (예: 깃허브아이디/crimson-radar)
 const WORKFLOW = 'collect.yml';
 const COOLDOWN_MS = 3 * 60 * 1000; // 너무 자주 누르면 3분 동안은 새로 실행하지 않아요
+const INTERVAL_MIN = 60; // 자동 수집 간격(분)
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') return res.status(405).json({ ok: false, message: 'POST only' });
+  // auto=1: 외부 스케줄러(예: cron-job.org)가 10분마다 부르는 주소.
+  // 마지막 수집(자동·수동) 뒤 55분이 안 지났으면 아무것도 하지 않아요. → 수동 수집 시 타이머가 자연스럽게 초기화돼요.
+  const auto = String(req.query?.auto || '') === '1';
+  if (req.method !== 'POST' && !auto) return res.status(405).json({ ok: false, message: 'POST only' });
+  if (auto) {
+    try {
+      const d = await fetch(`https://${req.headers.host}/data/jobs.json?t=${Date.now()}`).then((r) => r.json());
+      const ageMin = (Date.now() - new Date(d.generatedAt).getTime()) / 60000;
+      if (ageMin < INTERVAL_MIN - 5) {
+        return res.status(200).json({ ok: true, skipped: true, message: `마지막 수집 ${Math.round(ageMin)}분 전이라 건너뛰어요`, nextInMin: Math.round(INTERVAL_MIN - ageMin) });
+      }
+    } catch {}
+  }
 
   const token = process.env.GH_TOKEN;
   const repo = process.env.GH_REPO;
