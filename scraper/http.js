@@ -17,6 +17,11 @@ export async function get(url, { asBuffer = false, headers = {}, timeoutMs = 200
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
     return asBuffer ? Buffer.from(await res.arrayBuffer()) : await res.text();
+  } catch (e) {
+    // 'fetch failed' 만으로는 원인을 알 수 없어서 원인 코드(인증서/DNS/연결)를 붙여요
+    const c = e.cause;
+    if (c && !/HTTP \d/.test(e.message)) e.message = `${e.message} (${c.code || c.name}: ${String(c.message || '').slice(0, 80)})`;
+    throw e;
   } finally {
     clearTimeout(timer);
   }

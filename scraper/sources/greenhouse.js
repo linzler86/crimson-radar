@@ -2,10 +2,9 @@
 // 보드 이름이 확실하지 않은 곳은 후보를 순서대로 시도하고, 되는 것만 써요.
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'greenhouse', name: '기업 채용(토스·쿠팡·당근)', inhouse: true };
+export const meta = { id: 'greenhouse', name: '기업 채용(쿠팡·당근)', inhouse: true };
 
 const BOARDS = [
-  { company: '비바리퍼블리카(토스)', group: '토스', slugs: ['toss', 'vivarepublica'] },
   { company: '쿠팡', group: '쿠팡', slugs: ['coupang'] },
   { company: '당근마켓', group: '당근', slugs: ['daangn', 'karrot'] },
 ];
@@ -28,10 +27,15 @@ const strip = (html) =>
     .replace(/\n\s*\n+/g, '\n')
     .trim();
 
+// 국내 근무만 (해외 법인 공고, 물리보안·손실방지 공고 제외)
+const KOREA = /seoul|서울|korea|한국|판교|pangyo|songpa|송파|성남|seongnam|incheon|인천|busan|부산|대전|daejeon|remote/i;
+const NOT_INFOSEC = /물류\s?보안|손실\s?방지|loss\s?prevention|corporate\s?security|physical|global\s?security\b(?!.*engineer)/i;
+
 export function parse(json, board) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   return (data.jobs || [])
-    .filter((j) => SEC.test(j.title || ''))
+    .filter((j) => SEC.test(j.title || '') && !NOT_INFOSEC.test(j.title || ''))
+    .filter((j) => !j.location?.name || KOREA.test(j.location.name))
     .map((j) => {
       const body = strip(j.content);
       // 토스는 공고 본문에 "토스뱅크 소속"처럼 계열사가 적혀 있어요

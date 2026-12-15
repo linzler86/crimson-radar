@@ -40,6 +40,13 @@ export async function collect() {
       '&subJobCdArr=&sysCompanyCdArr=&empTypeCdArr=&entTypeCdArr=&workAreaCdArr=&firstIndex=0';
     const text = await get(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
     if (!text.trim().startsWith('{')) throw new Error('목록 형식이 바뀌었어요');
-    return parse(text);
+    const json = JSON.parse(text);
+    const items = parse(json);
+    if (!items.length) {
+      const keys = Object.keys(json).join(',');
+      const sample = JSON.stringify(json).slice(0, 300);
+      console.log(`  [naver] '${kw}' 0건 · keys=${keys} · ${sample}`);
+    }
+    return items;
   });
 }

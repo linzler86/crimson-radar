@@ -147,8 +147,10 @@ async function main() {
     }
   }
   need.sort((a, b) => b.score - a.score);
-  const todo = need.slice(0, MAX_NEW_DETAILS);
-  console.log(`상세 페이지: 새로 ${todo.length}건 읽기 (대기 ${need.length - todo.length}건)`);
+  // 본문이 목록에 같이 온 공고(기업 채용 사이트)는 상세 페이지를 열 필요가 없어서 개수 제한 없이 요약해요
+  const inline = need.filter((j) => j.inlineDetail);
+  const todo = [...inline, ...need.filter((j) => !j.inlineDetail).slice(0, MAX_NEW_DETAILS)];
+  console.log(`상세 페이지: 새로 ${todo.length}건 읽기 (본문 포함 ${inline.length}건, 대기 ${need.length - todo.length}건)`);
   let doneDetails = 0;
   await report(55, `상세 요약 ${todo.length}건 읽는 중`, { force: true });
   await mapLimit(todo, 3, async (j) => {
