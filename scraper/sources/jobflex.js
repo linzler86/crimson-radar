@@ -26,6 +26,14 @@ const ymd = (s) => {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
 };
 
+// 상세 JSON 안의 글(HTML 포함)을 모아서 텍스트로 만들어요
+function jsonText(o, out = []) {
+  if (typeof o === 'string') {
+    if (o.length > 20) out.push(o.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|div|h\d)>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '));
+  } else if (o && typeof o === 'object') Object.values(o).forEach((v) => jsonText(v, out));
+  return out.join('\n');
+}
+
 export function parse(json, t) {
   const list = findList(json) || [];
   return list
@@ -49,9 +57,12 @@ export function parse(json, t) {
 export async function collect() {
   return eachKeyword(TENANTS.map((t) => t.company), async (name) => {
     const t = TENANTS.find((x) => x.company === name);
+    // 채용 사이트는 요청마다 자기 도메인을 'prefix' 헤더로 보내서 어느 회사인지 알려요
+    const host = `${t.sub}.recruiter.co.kr`;
+    const headers = { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json', Accept: 'application/json', Origin: `https://${host}`, Referer: `https://${host}/career/home`, prefix: host };
     const r = await fetch(`${API}/position/v1/jobflex`, {
       method: 'POST',
-      headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json', Accept: 'application/json', Origin: `https://${t.sub}.recruiter.co.kr`, Referer: `https://${t.sub}.recruiter.co.kr/career/home` },
+      headers,
       body: JSON.stringify({ pageableRq: { page: 1, size: 100 }, filter: {} }),
       signal: AbortSignal.timeout(20000),
     });
@@ -60,7 +71,18 @@ export async function collect() {
     const json = JSON.parse(text);
     const all = findList(json);
     if (!all) throw new Error(`목록 형식을 알 수 없어요: ${text.slice(0, 150)}`);
-    console.log(`  [jobflex] ${name}: 전체 ${all.length}건`);
-    return parse(json, t);
+    console.log(`  [jobflex] ${name}: 전체 ${all.length}건 · 첫 항목 ${JSON.stringify(all[0] || {}).slice(0, 200)}`);
+    const items = parse(json, t);
+    // 공고 상세(업무·자격요건)는 같은 API의 상세 요청으로 받아요
+    for (const it of items) {
+      try {
+        const sn = it.sourceId.split('-').pop();
+        const d = await fetch(`${API}/position/v2/jobflex/${sn}`, { headers, signal: AbortSignal.timeout(20000) });
+        if (d.ok) it.detailText = jsonText(await d.json());
+        const page = await fetch(it.url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(15000) });
+        if (page.status === 404) it.url = `https://${host}/career/home`;
+      } catch {}
+    }
+    return items;
   });
 }

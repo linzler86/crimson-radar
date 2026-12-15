@@ -2,6 +2,7 @@
 // 구조를 분석했지만 공개된 방법으로는 수집할 수 없거나, 아직 분석이 끝나지 않은 곳이에요.
 export const UNSUPPORTED = [
   { name: '삼성 채용', url: 'https://www.samsungcareers.com/hr/', reason: '공고 목록이 내부 API(/api/Common)로만 내려오고, 공개된 목록 요청 형식을 확인하지 못했어요.', how: '사람인·잡코리아에 올라오는 삼성 계열사 공고로 대신 수집 중' },
+  { name: 'LG 채용', url: 'https://careers.lg.com/', reason: '공고 목록 요청(api.careers.lg.com)이 로그인 토큰을 요구해요(401).', how: '사람인·잡코리아의 LG 계열사 공고로 대신 수집 중' },
   { name: '현대자동차 채용', url: 'https://talent.hyundai.com/', reason: '접속 대기열(넷퍼넬)이 자동 접속을 막아요.', how: '잡코리아·사람인의 현대차그룹 공고로 대신 수집 중' },
   { name: '카카오뱅크 채용', url: 'https://recruit.kakaobank.com/jobs', reason: '공고 목록 요청 주소를 아직 확인하지 못했어요.', how: '사람인·잡코리아 공고로 대신 수집 중' },
   { name: '신한은행 채용', url: 'https://shinhan.recruiter.co.kr/', reason: 'GitHub 서버에서 접속하면 연결을 끊어요(ECONNRESET).', how: '사람인·잡코리아의 신한은행 공고로 대신 수집 중' },

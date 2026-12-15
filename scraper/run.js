@@ -12,7 +12,6 @@ import * as naver from './sources/naver.js';
 import * as greenhouse from './sources/greenhouse.js';
 import * as toss from './sources/toss.js';
 import * as sk from './sources/sk.js';
-import * as lg from './sources/lg.js';
 import * as jobflex from './sources/jobflex.js';
 import { UNSUPPORTED } from './catalog.js';
 import { hooks } from './http.js';
@@ -27,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'public', 'data', 'jobs.json');
 // 원티드는 GitHub 서버에서 접속하면 차단(403)돼서 자동 수집에서 뺐어요.
 // 채용 플랫폼 + 기업 채용 사이트(인하우스)
-const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse, toss, sk, lg, jobflex];
+const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse, toss, sk, jobflex];
 // 상세 본문을 가장 잘 주는 사이트를 대표 링크로 써요
 // (기업 채용 사이트가 있으면 그 원문이 가장 정확해서 맨 앞)
 const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'lg', 'jobflex', 'saramin', 'wanted', 'jobkorea', 'incruit'];
