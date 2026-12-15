@@ -118,6 +118,7 @@ async function main() {
       id: src.meta.id,
       name: src.meta.name,
       inhouse: !!src.meta.inhouse,
+      links: src.meta.links || [],
       ok,
       count: res.items.length,
       errors: res.errors.slice(0, 5),

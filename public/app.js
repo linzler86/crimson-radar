@@ -17,7 +17,7 @@ const state = {
   data: null,
   tab: 'jobs',
   job: null,
-  f: { role: 'all', dom: 'all', exp: 'all', corp: 'all', due: 'all', sort: 'fit', q: '', onlyNew: false },
+  f: { quick: [], role: [], dom: [], exp: [], corp: [], due: [], src: [], sort: 'fit', q: '', onlyNew: false },
   cal: { ym: null, sel: null, savedOnly: false },
   limit: 40,
 };
@@ -126,19 +126,35 @@ function expMatch(j, b) {
   const mx = j.expMax ?? 99;
   return mn <= hi && mx >= lo && !(j.expMin === null);
 }
+// 다중 선택 필터: 같은 줄 안에서는 '또는', 줄끼리는 '그리고'. 빈 배열 = 전체
+const MULTI = ['quick', 'role', 'dom', 'exp', 'corp', 'due', 'src'];
+const QUICK = {
+  cloud: (j) => j.role === 'diag' && j.domains.includes('cloud'),
+  iw: (j) => j.role === 'diag' && !j.domains.includes('cloud'),
+  manager: (j) => j.role === 'manager',
+};
+const isInhouse = (j) => INHOUSE.includes(j.source) || (j.links || []).some((l) => INHOUSE.includes(l.source));
+const isPlatform = (j) => !INHOUSE.includes(j.source) || (j.links || []).some((l) => !INHOUSE.includes(l.source));
+function dueMatch(j, arr) {
+  const n = dday(j.deadline);
+  if (arr.includes('none') && n === null) return true;
+  const nums = arr.filter((x) => x !== 'none').map(Number);
+  return nums.length > 0 && n !== null && n <= Math.max(...nums);
+}
+const activeCount = () => MULTI.filter((k) => state.f[k].length).length + (state.f.q ? 1 : 0);
 function filtered({ ignore } = {}) {
   const f = state.f;
   const q = f.q.trim().toLowerCase();
+  const on = (k) => ignore !== k && f[k].length > 0;
   let list = state.data.jobs.filter((j) => {
     if (j.deadline && j.deadline < todayStr()) return false;
-    if (ignore !== 'role' && f.role !== 'all' && j.role !== f.role) return false;
-    if (ignore !== 'dom' && f.dom !== 'all' && !j.domains.includes(f.dom)) return false;
-    if (ignore !== 'exp' && !expMatch(j, f.exp)) return false;
-    if (ignore !== 'corp' && f.corp !== 'all' && !j.companyTypes.includes(f.corp)) return false;
-    if (ignore !== 'due' && f.due !== 'all') {
-      const n = dday(j.deadline);
-      if (f.due === 'none' ? n !== null : n === null || n > Number(f.due)) return false;
-    }
+    if (on('quick') && !f.quick.some((x) => QUICK[x]?.(j))) return false;
+    if (on('role') && !f.role.includes(j.role)) return false;
+    if (on('dom') && !f.dom.some((d) => j.domains.includes(d))) return false;
+    if (on('exp') && !f.exp.some((b) => expMatch(j, b))) return false;
+    if (on('corp') && !f.corp.some((c) => j.companyTypes.includes(c))) return false;
+    if (on('due') && !dueMatch(j, f.due)) return false;
+    if (on('src') && !f.src.some((x) => (x === 'inhouse' ? isInhouse(j) : isPlatform(j)))) return false;
     if (f.onlyNew && !isNew(j)) return false;
     if (q) {
       const hay = `${j.title} ${j.company} ${j.location} ${(j.detail?.requirements || []).join(' ')} ${(j.detail?.skills || []).join(' ')}`.toLowerCase();
@@ -161,7 +177,7 @@ function urlFor(s) {
   if (s.job) p.set('job', s.job);
   const f = state.f;
   if (s.tab === 'jobs') {
-    for (const k of ['role', 'dom', 'exp', 'corp', 'due']) if (f[k] !== 'all') p.set(k, f[k]);
+    for (const k of MULTI) if (f[k].length) p.set(k, f[k].join(','));
     if (f.sort !== 'fit') p.set('sort', f.sort);
     if (f.q) p.set('q', f.q);
   }
@@ -183,7 +199,7 @@ function readUrl() {
   const p = new URLSearchParams(location.search);
   state.tab = p.get('tab') || 'jobs';
   state.job = p.get('job');
-  for (const k of ['role', 'dom', 'exp', 'corp', 'due']) state.f[k] = p.get(k) || 'all';
+  for (const k of MULTI) state.f[k] = (p.get(k) || '').split(',').filter((x) => x && x !== 'all');
   state.f.sort = p.get('sort') || 'fit';
   state.f.q = p.get('q') || '';
 }
@@ -193,9 +209,17 @@ window.addEventListener('popstate', (e) => {
   render();
   if (!state.job && state.tab === 'jobs') requestAnimationFrame(() => window.scrollTo(0, listScroll));
 });
-function setFilter(k, v) {
-  state.f[k] = state.f[k] === v && k !== 'sort' ? 'all' : v;
-  if (k === 'due' && state.f.due !== 'all' && state.f.due !== 'none') state.f.sort = 'deadline';
+// v='all' → 그 줄 전체 해제, only → 그 값 하나만 선택, 그 외 → 켜고 끄기(다중 선택)
+function setFilter(k, v, only = false) {
+  if (k === 'sort') state.f.sort = v;
+  else if (v === 'all') state.f[k] = [];
+  else if (only) state.f[k] = [v];
+  else {
+    const cur = state.f[k];
+    state.f[k] = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+    if (k === 'due' && v !== 'none' && state.f[k].includes(v)) state.f.sort = 'deadline';
+  }
+  if (k === 'due' && only && v !== 'none') state.f.sort = 'deadline';
   state.limit = 40;
   history.replaceState(history.state, '', urlFor(state));
   render();
@@ -262,9 +286,13 @@ function viewJobs() {
   const strong = count((j) => j.fit.score >= 80);
   // 마지막 수집(자동·수동) 뒤 60분이 다음 자동 수집 (10분 간격으로 확인해서 최대 10분 늦을 수 있어요)
   const mins = Math.round((new Date(d.generatedAt).getTime() + 60 * 60e3 - Date.now()) / 60000);
-  const roleN = (r) => filtered({ ignore: 'role' }).filter((j) => r === 'all' || j.role === r).length;
+  const roleBase = filtered({ ignore: 'role' });
+  const roleN = (r) => roleBase.filter((j) => r === 'all' || j.role === r).length;
   const f = state.f;
-  const chip = (k, v, label) => `<button class="chip ${f[k] === v ? 'on' : ''}" data-f="${k}" data-v="${esc(v)}">${esc(label)}</button>`;
+  const isOn = (k, v) => (v === 'all' ? !f[k].length : f[k].includes(v));
+  const chip = (k, v, label, n) => `<button class="chip ${isOn(k, v) ? 'on' : ''}" data-f="${k}" data-v="${esc(v)}" aria-pressed="${isOn(k, v)}">${v !== 'all' && isOn(k, v) ? '✓ ' : ''}${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
+  const nAct = activeCount();
+  const inhouseN = count(isInhouse);
   const yrs = yearsFrom(profile.start);
 
   return `
@@ -272,38 +300,41 @@ function viewJobs() {
     <div class="hero-top"><span><i class="dot"></i>${fmtTime(d.generatedAt)} 수집 · ${ago(d.generatedAt)}</span><span>${live.running ? `수집 중 ${live.percent}%` : mins > 0 ? `다음 자동 수집 약 ${mins}분 후` : '곧 자동 수집'}</span></div>
     <h1>공고 ${all.length}건 중 <em>나에게 잘 맞는 공고 ${strong}건</em>${fresh && fresh < all.length ? `, 새 공고 ${fresh}건` : ''}</h1>
     <div class="stats">
-      <button class="stat ${f.role === 'diag' && f.dom === 'cloud' ? 'on' : ''}" data-quick="cloud"><small>클라우드 진단</small><b class="p">${count((j) => j.role === 'diag' && j.domains.includes('cloud'))}</b></button>
-      <button class="stat ${f.role === 'diag' && f.dom === 'all' ? 'on' : ''}" data-quick="diag"><small>인프라·웹 진단</small><b>${count((j) => j.role === 'diag' && !j.domains.includes('cloud'))}</b></button>
-      <button class="stat ${f.role === 'manager' ? 'on' : ''}" data-quick="manager"><small>보안 담당자</small><b>${count((j) => j.role === 'manager')}</b></button>
-      <button class="stat ${f.exp === 'mine' ? 'on' : ''}" data-quick="mine"><small>내 연차(${Math.floor(yrs)}년차) 맞춤</small><b>${count((j) => j.fit.parts.exp >= 18)}</b></button>
+      <button class="stat ${f.quick.includes('cloud') ? 'on' : ''}" data-quick="cloud" aria-pressed="${f.quick.includes('cloud')}"><small>클라우드 진단</small><b class="p">${count(QUICK.cloud)}</b></button>
+      <button class="stat ${f.quick.includes('iw') ? 'on' : ''}" data-quick="iw" aria-pressed="${f.quick.includes('iw')}"><small>인프라·웹 진단</small><b>${count(QUICK.iw)}</b></button>
+      <button class="stat ${f.quick.includes('manager') ? 'on' : ''}" data-quick="manager" aria-pressed="${f.quick.includes('manager')}"><small>보안 담당자</small><b>${count(QUICK.manager)}</b></button>
+      <button class="stat ${f.exp.includes('mine') ? 'on' : ''}" data-quick="mine" aria-pressed="${f.exp.includes('mine')}"><small>내 연차(${Math.floor(yrs)}년차) 맞춤</small><b>${count((j) => j.fit.parts.exp >= 18)}</b></button>
+      <button class="stat ${f.src.includes('inhouse') ? 'on' : ''}" data-quick="inhouse" aria-pressed="${f.src.includes('inhouse')}"><small>기업 공식 채용</small><b>${inhouseN}</b></button>
     </div>
+    <p class="stats-hint">여러 개를 함께 눌러 겹쳐 볼 수 있어요${nAct ? ` · <button class="link" data-clear>필터 ${nAct}개 모두 해제</button>` : ''}</p>
   </section>
 
   ${soonList.length ? `<section class="soon">
     <div class="soon-h"><b>⏰ 마감 임박</b><span>3일 이내 <em>${urgentN}</em>건 · 7일 이내 ${soonList.length}건</span>
-      <button class="link" data-f="due" data-v="7">모두 보기 ›</button></div>
+      <button class="link" data-f="due" data-v="7" data-only>모두 보기 ›</button></div>
     <div class="soon-row">${soonList.slice(0, 12).map((j) => `<button class="soon-c ${urgency(j)}" data-open="${esc(j.id)}">
       <span class="top">${ddPill(j)}<i class="fitmini ${j.fit.tier}">${j.fit.score}</i></span>
       <b>${esc(j.title)}</b><small><span class="cbs">${corpBadges(j, 1)}</span>${esc(j.company)}</small></button>`).join('')}</div>
   </section>` : ''}
   ${(() => {
     const bad = d.sources.filter((s) => !s.ok);
-    return bad.length ? `<button class="card warnbar" data-tab="profile">⚠ 이번 수집에서 ${bad.length}곳 실패: ${esc(bad.map((s) => s.name).join(', '))} <span>자세히 ›</span></button>` : '';
+    return bad.length ? `<button class="card warnbar" data-goto="status">⚠ 이번 수집에서 ${bad.length}곳 실패: ${esc(bad.map((s) => s.name).join(', '))} <span>자세히 ›</span></button>` : '';
   })()}
   ${!profile.start ? `<button class="card setup" data-tab="profile"><b>내 프로필을 설정하면 적합도 순위가 정확해져요</b><span>입사일, 현 직장, 역량을 입력하거나 다른 기기에서 복사한 프로필 코드를 붙여넣으세요 ›</span></button>` : ''}
   <label class="search"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
     <input id="q" type="search" placeholder="회사, 직무, 기술(AWS, ISMS…) 검색" value="${esc(f.q)}" enterkeyhint="search" /></label>
 
   <div class="seg">
-    ${['all', 'diag', 'manager', 'other'].map((r) => `<button class="${f.role === r ? 'on' : ''}" data-f="role" data-v="${r}">${r === 'all' ? '전체' : ROLE[r]}<span class="n">${roleN(r)}</span></button>`).join('')}
+    ${['all', 'diag', 'manager', 'other'].map((r) => `<button class="${isOn('role', r) ? 'on' : ''}" data-f="role" data-v="${r}" aria-pressed="${isOn('role', r)}">${r === 'all' ? '전체' : ROLE[r]}<span class="n">${roleN(r)}</span></button>`).join('')}
   </div>
   <div class="frow"><label>분야</label><div class="chips">${chip('dom', 'all', '전체')}${chip('dom', 'cloud', '☁ 클라우드')}${chip('dom', 'infra', '인프라')}${chip('dom', 'web', '웹/앱')}</div></div>
   <div class="frow"><label>연차</label><div class="chips">${chip('exp', 'all', '전체')}${Object.entries(EXP_BUCKETS).map(([k, v]) => chip('exp', k, v)).join('')}</div></div>
   <div class="frow"><label>기업</label><div class="chips">${chip('corp', 'all', '전체')}${CORPS.map((c) => chip('corp', c, c)).join('')}</div></div>
   <div class="frow"><label>마감</label><div class="chips">${chip('due', 'all', '전체')}${chip('due', '3', '⏰ 3일 이내')}${chip('due', '7', '7일 이내')}${chip('due', '14', '2주 이내')}${chip('due', 'none', '상시채용')}</div></div>
+  <div class="frow"><label>출처</label><div class="chips">${chip('src', 'all', '전체')}${chip('src', 'inhouse', '🏢 기업 공식(인하우스)', inhouseN)}${chip('src', 'platform', '채용 플랫폼', count(isPlatform))}</div></div>
 
   <div class="listhead">
-    <h2>${f.sort === 'fit' ? '내 경력 적합도 순' : f.sort === 'new' ? '최신 순' : '마감 임박 순'}<span>${list.length}건</span></h2>
+    <h2>${f.sort === 'fit' ? '내 경력 적합도 순' : f.sort === 'new' ? '최신 순' : '마감 임박 순'}<span>${list.length}건</span>${nAct ? `<button class="link clr" data-clear>필터 해제</button>` : ''}</h2>
     <select class="sort" id="sort" aria-label="정렬">
       <option value="fit" ${f.sort === 'fit' ? 'selected' : ''}>적합도순</option>
       <option value="new" ${f.sort === 'new' ? 'selected' : ''}>최신순</option>
@@ -404,10 +435,16 @@ function viewDetail(j) {
   </div></div>`;
 }
 
+// 사이트 바로가기 링크 (수집 실패·수집 불가 사이트에서 공고를 직접 볼 수 있게)
+const siteLinks = (links) => (links || []).filter((l) => l.url).map((l) => `<a class="golink" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label || '공고 보기')} ↗</a>`).join('');
+function naLine(u) {
+  const links = u.links || (u.url ? [{ label: '공고 보기', url: u.url }] : []);
+  return `<span class="na">✕ <b>${esc(u.name)}</b> — ${esc(u.reason)}<br><small>→ ${esc(u.how)}</small>${links.length ? `<span class="golinks">${siteLinks(links)}</span>` : ''}</span>`;
+}
 // 수집 상태 한 줄: 정상 / 실패(이유) / 상세 요약 실패 수
 function srcLine(s) {
   const err = (s.errors?.[0] || '').replace(/https?:\/\/\S+/g, '').trim().slice(0, 70);
-  if (!s.ok) return `<span class="bad">○ ${esc(s.name)} — 이번 수집 실패${err ? `: ${esc(err)}` : ''}${s.listed ? ` (이전 결과 ${s.listed}건 유지)` : ''}</span>`;
+  if (!s.ok) return `<span class="bad">○ ${esc(s.name)} — 이번 수집 실패${err ? `: ${esc(err)}` : ''}${s.listed ? ` (이전 결과 ${s.listed}건 유지)` : ''}${s.links?.length ? `<span class="golinks">${siteLinks(s.links)}</span>` : ''}</span>`;
   const df = s.detailFailed ? ` · 상세 요약 실패 ${s.detailFailed}건(원문 확인)` : '';
   return `<span class="ok">● ${esc(s.name)} — 공고 ${s.listed ?? s.count}건${df}${s.count === 0 ? ' (지금 보안 공고 없음)' : ''}</span>`;
 }
@@ -444,7 +481,7 @@ function viewCalendar() {
   const noDl = filtered({ ignore: 'due' }).filter((j) => !j.deadline).length;
   const sd = new Date(c.sel + 'T00:00:00Z');
   const nSel = dday(c.sel);
-  const activeF = ['role', 'dom', 'exp', 'corp'].filter((k) => state.f[k] !== 'all').length + (state.f.q ? 1 : 0);
+  const activeF = MULTI.filter((k) => k !== 'due' && state.f[k].length).length + (state.f.q ? 1 : 0);
   return `<div class="cal-wrap"><div class="cal-col">
   <section class="card cal">
     <div class="cal-h">
@@ -523,7 +560,7 @@ function viewProfile() {
     <h2>화면</h2>
     <div class="wrap"><button class="chip ${document.documentElement.dataset.theme === 'dark' ? 'on' : ''}" data-theme-set="dark">다크 모드</button><button class="chip ${document.documentElement.dataset.theme === 'light' ? 'on' : ''}" data-theme-set="light">라이트 모드</button></div>
   </section>
-  <section class="card form">
+  <section class="card form" id="srcStatus">
     <h2>수집 상태</h2>
     <div class="src-status">
       <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${Math.round((d.tookMs || 0) / 60000)}분 걸림</span>
@@ -534,7 +571,7 @@ function viewProfile() {
       <b class="st-h">기업 공식 채용 사이트</b>
       ${d.sources.filter((s) => s.inhouse).map(srcLine).join('')}
       <b class="st-h">자동 수집하지 못하는 곳</b>
-      ${(d.unsupported || []).map((u) => `<span class="na">✕ <b>${esc(u.name)}</b> — ${esc(u.reason)}<br><small>→ ${esc(u.how)}</small></span>`).join('')}
+      ${(d.unsupported || []).map(naLine).join('')}
       <span>검색 키워드: ${esc(d.keywords.join(', '))}</span>
     </div>
   </section>`;
@@ -606,22 +643,29 @@ document.addEventListener('click', (e) => {
   if (ds.tab) return go({ tab: ds.tab, job: null });
   if (ds.nav === 'home') {
     e.preventDefault();
-    Object.assign(state.f, { role: 'all', dom: 'all', exp: 'all', corp: 'all', q: '' });
+    for (const k of MULTI) state.f[k] = [];
+    state.f.q = '';
     return go({ tab: 'jobs', job: null });
   }
-  if (ds.f) return setFilter(ds.f, ds.v);
+  if (ds.f) return setFilter(ds.f, ds.v, 'only' in ds);
   if (ds.quick) {
+    // 상단 요약 버튼도 다중 선택: 직무 묶음(클라우드·인프라웹·담당자)은 '또는', 내 연차·기업 공식은 '그리고'
     const q = ds.quick;
-    const on = t.classList.contains('on');
-    Object.assign(state.f, { role: 'all', dom: 'all', exp: 'all' });
-    if (!on) {
-      if (q === 'cloud') Object.assign(state.f, { role: 'diag', dom: 'cloud' });
-      if (q === 'diag') state.f.role = 'diag';
-      if (q === 'manager') state.f.role = 'manager';
-      if (q === 'mine') state.f.exp = 'mine';
-    }
-    history.replaceState(history.state, '', urlFor(state));
-    return render();
+    if (q === 'mine') return setFilter('exp', 'mine');
+    if (q === 'inhouse') return setFilter('src', 'inhouse');
+    return setFilter('quick', q);
+  }
+  if ('clear' in ds) {
+    for (const k of MULTI) state.f[k] = [];
+    state.f.q = '';
+    const qi = document.getElementById('q');
+    if (qi) qi.value = '';
+    return setFilter('sort', state.f.sort);
+  }
+  if (ds.goto === 'status') {
+    go({ tab: 'profile', job: null });
+    requestAnimationFrame(() => document.getElementById('srcStatus')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    return;
   }
   if (ds.day) {
     state.cal.sel = ds.day;

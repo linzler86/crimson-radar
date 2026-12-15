@@ -2,7 +2,7 @@
 // recruit.navercorp.com 공고 목록 화면이 쓰는 목록 데이터를 읽어요. 형식이 바뀌면 이 사이트만 실패로 표시돼요.
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'naver', name: '네이버 채용', inhouse: true };
+export const meta = { id: 'naver', name: '네이버 채용', inhouse: true, links: [{ label: '네이버 채용', url: 'https://recruit.navercorp.com/rcrt/list.do' }] };
 // 검색어를 넣으면 빈 결과가 와서, 전체 목록을 받은 뒤 보안 공고만 골라요
 const KEYWORDS = [''];
 const SEC = /보안|정보\s?보호|security|취약점|모의\s?해킹|침해|privacy|개인정보/i;

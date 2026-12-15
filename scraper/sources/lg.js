@@ -3,7 +3,7 @@
 import { eachKeyword } from '../http.js';
 import { USER_AGENT } from '../config.js';
 
-export const meta = { id: 'lg', name: 'LG 채용', inhouse: true };
+export const meta = { id: 'lg', name: 'LG 채용', inhouse: true, links: [{ label: 'LG 채용', url: 'https://careers.lg.com/' }] };
 const KEYWORDS = ['보안', '정보보호', 'Security'];
 const API = 'https://api.careers.lg.com';
 

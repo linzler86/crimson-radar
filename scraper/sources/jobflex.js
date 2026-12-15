@@ -3,7 +3,7 @@
 import { eachKeyword } from '../http.js';
 import { USER_AGENT } from '../config.js';
 
-export const meta = { id: 'jobflex', name: '금융사 채용(하나은행·SGI서울보증)', inhouse: true };
+export const meta = { id: 'jobflex', name: '금융사 채용(하나은행·SGI서울보증)', inhouse: true, links: [{ label: '하나은행', url: 'https://hanabank.recruiter.co.kr/career/home' }, { label: 'SGI서울보증', url: 'https://sgic.recruiter.co.kr/career/home' }] };
 // 회사 추가: recruiter.co.kr 를 쓰는 회사의 서브도메인과 이름
 export const TENANTS = [
   { sub: 'hanabank', company: '하나은행' },

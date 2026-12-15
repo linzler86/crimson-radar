@@ -2,7 +2,7 @@
 // toss.im/career/jobs 페이지에 들어 있는 공고 목록 데이터(__NEXT_DATA__)에서 보안 직군만 골라요.
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'toss', name: '토스 채용', inhouse: true };
+export const meta = { id: 'toss', name: '토스 채용', inhouse: true, links: [{ label: '토스', url: 'https://toss.im/career/jobs?job_category=security' }] };
 
 function findPositions(obj, out = []) {
   if (!obj || typeof obj !== 'object') return out;

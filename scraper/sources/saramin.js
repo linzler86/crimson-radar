@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'saramin', name: '사람인' };
+export const meta = { id: 'saramin', name: '사람인', links: [{ label: '사람인', url: 'https://www.saramin.co.kr/zf_user/search/recruit?searchword=%EC%A0%95%EB%B3%B4%EB%B3%B4%EC%95%88' }] };
 
 const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
