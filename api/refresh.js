@@ -25,16 +25,24 @@ export default async function handler(req, res) {
     });
 
   try {
-    // 이미 돌고 있거나 방금 실행된 수집이 있으면 새로 만들지 않아요.
-    const runsRes = await gh(`/actions/workflows/${WORKFLOW}/runs?per_page=1`);
+    // 이미 실제 수집이 돌고 있거나, 방금 수동 수집을 했으면 새로 만들지 않아요.
+    // (10분마다 도는 '수집 시간 확인'만 하는 실행은 무시해요)
+    const runsRes = await gh(`/actions/workflows/${WORKFLOW}/runs?per_page=6`);
+    if (runsRes.status === 401) return res.status(401).json({ ok: false, message: 'GitHub 토큰이 만료됐거나 잘못됐어요. Vercel의 GH_TOKEN을 새로 넣어 주세요.' });
     if (runsRes.ok) {
-      const latest = (await runsRes.json()).workflow_runs?.[0];
-      if (latest) {
-        const running = latest.status !== 'completed';
-        const recent = Date.now() - new Date(latest.created_at).getTime() < COOLDOWN_MS;
-        if (running || recent) {
-          return res.status(200).json({ ok: true, queued: false, status: latest.status, startedAt: latest.created_at, message: running ? '이미 수집 중이에요.' : '방금 수집했어요. 잠시 후 다시 눌러 주세요.' });
+      const runs = (await runsRes.json()).workflow_runs || [];
+      for (const run of runs.filter((r) => r.status !== 'completed')) {
+        if (run.event === 'workflow_dispatch') return res.status(200).json({ ok: true, queued: false, running: true, message: '이미 수집 중이에요. 진행률을 보여 드릴게요.' });
+        const jr = await gh(`/actions/runs/${run.id}/jobs`);
+        const steps = jr.ok ? (await jr.json()).jobs?.[0]?.steps || [] : [];
+        const install = steps.find((s) => s.name === '패키지 설치');
+        if (install && install.status !== 'queued' && install.conclusion !== 'skipped') {
+          return res.status(200).json({ ok: true, queued: false, running: true, message: '자동 수집이 진행 중이에요. 진행률을 보여 드릴게요.' });
         }
+      }
+      const lastManual = runs.find((r) => r.event === 'workflow_dispatch');
+      if (lastManual && Date.now() - new Date(lastManual.created_at).getTime() < COOLDOWN_MS) {
+        return res.status(200).json({ ok: true, queued: false, message: '방금 수집했어요. 3분 뒤에 다시 눌러 주세요.' });
       }
     }
     const r = await gh(`/actions/workflows/${WORKFLOW}/dispatches`, {
@@ -42,7 +50,8 @@ export default async function handler(req, res) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ref: process.env.GH_REF || 'main' }),
     });
-    if (r.status === 204) return res.status(200).json({ ok: true, queued: true, message: '수집을 시작했어요. 1~3분 뒤 자동으로 반영돼요.' });
+    if (r.status === 204) return res.status(200).json({ ok: true, queued: true, message: '수집을 시작했어요. 진행률을 보여 드릴게요.' });
+    if (r.status === 401) return res.status(401).json({ ok: false, message: 'GitHub 토큰이 만료됐거나 잘못됐어요. Vercel의 GH_TOKEN을 새로 넣어 주세요.' });
     const text = await r.text();
     return res.status(502).json({ ok: false, message: `GitHub 응답 ${r.status}`, detail: text.slice(0, 300) });
   } catch (e) {

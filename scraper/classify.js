@@ -21,14 +21,23 @@ export function isRelevant(it) {
   if (SEC.test(t) || DIAG_PLAIN.test(t)) return true;
   // 제목은 애매하지만 직무 분류가 확실히 보안 진단인 경우
   const s = it.sectors || '';
-  return /취약점\s?진단|모의해킹|보안컨설팅/.test(s) && /엔지니어|컨설턴트|담당|engineer|전문가|분석가/i.test(t);
+  if (/취약점\s?진단|모의해킹|보안컨설팅/.test(s) && /엔지니어|컨설턴트|담당|engineer|전문가|분석가/i.test(t)) return true;
+  // 대기업·금융권의 "부문별 경력 채용"처럼 제목에 보안이 없지만 직무에 정보보안이 들어간 공고
+  const types = companyTypesOf(it);
+  return types.some((x) => ['대기업', '금융', '증권', '보험', '공공'].includes(x)) && !types.includes('헤드헌팅') &&
+    /정보\s?보안|정보\s?보호|보안\s?엔지니어|보안컨설팅|취약점/.test(s) && /경력|채용|모집|부문|수시/.test(t);
 }
 
 // ── 직무 ──────────────────────────────────────────────
 const DIAG = /진단|모의\s?해킹|침투|펜테스트|pentest|penetration|취약점|레드팀|red\s?team|화이트햇|오펜시브|offensive|버그\s?바운티|bug\s?bounty|컨설턴트|컨설팅|consult|점검|cspm|cnapp|보안\s?감사|해킹/i;
 const MANAGER = /담당|정보\s?보호|정보\s?보안|보안\s?(운영|관리|기획|정책|엔지니어|아키텍트|팀|전문가|책임|업무|인증)|security\s?(engineer|architect|manager|specialist|operations)|ciso|cpo|secops|devsecops|클라우드\s?보안|cloud\s?security|isms|개인정보/i;
 
-export function roleOf(it) {
+export function roleOf(it, extra = '') {
+  // 제목으로 모르면 상세 본문(업무·자격요건)으로 다시 판단해요
+  if (extra && !DIAG.test(it.title) && !MANAGER.test(it.title)) {
+    const r = roleOf({ title: extra.slice(0, 1500) });
+    if (r !== 'other') return r;
+  }
   const t = it.title;
   if (/개발자|developer|개발\s?(경력|직|엔지니어)|플랫폼\s?개발|솔루션\s?개발/i.test(t)) return 'other';
   if (/관제|soc\b|침해\s?대응|탐지|포렌식|개발|연구원|콘텐츠|교육/i.test(t) && !DIAG.test(t)) return 'other';

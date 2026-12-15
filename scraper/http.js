@@ -22,6 +22,9 @@ export async function get(url, { asBuffer = false, headers = {}, timeoutMs = 200
   }
 }
 
+// 진행률 훅: run.js 가 키워드 하나 끝날 때마다 알 수 있게 해요.
+export const hooks = { tick: () => {} };
+
 // 키워드별로 순서대로 가져오고, 실패한 키워드는 건너뛰어요.
 export async function eachKeyword(keywords, fn) {
   const items = [];
@@ -34,6 +37,7 @@ export async function eachKeyword(keywords, fn) {
     } catch (e) {
       errors.push(`${kw}: ${e.message}`);
     }
+    hooks.tick(kw);
     await sleep(REQUEST_DELAY_MS);
   }
   return { items, errors };

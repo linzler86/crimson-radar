@@ -66,7 +66,7 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-di
 const isNew = (j) => j.firstSeen && Date.now() - new Date(j.firstSeen) < 24 * 3600e3;
 const ROLE = { diag: '진단', manager: '담당자', other: '기타 보안' };
 const DOM = { cloud: '클라우드', infra: '인프라', web: '웹/앱' };
-const SRC = { saramin: '사람인', jobkorea: '잡코리아', wanted: '원티드', incruit: '인크루트' };
+const SRC = { saramin: '사람인', jobkorea: '잡코리아', wanted: '원티드', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용' };
 let toastT;
 function toast(msg, ms = 2600) {
   const t = document.getElementById('toast');
@@ -204,7 +204,7 @@ function setFilter(k, v) {
 // 기업 유형 배지 (카드·상세·마감 임박 카드에 표시)
 const CORP_BADGE = {
   증권: ['증권사', 'fin'], 보험: ['보험사', 'fin'], 금융: ['금융권', 'fin'], 대기업: ['대기업', 'big'], 공공: ['공공기관', 'pub'],
-  'IT·클라우드': ['IT·클라우드', 'it'], 보안전문: ['보안전문업체', 'sec'], 헤드헌팅: ['헤드헌팅', 'hh'], 일반: ['일반기업', 'gen'],
+  'IT·클라우드': ['IT·클라우드', 'it'], 보안전문: ['보안전문', 'sec'], 헤드헌팅: ['헤드헌팅', 'hh'], 일반: ['일반', 'gen'],
 };
 function corpBadges(j, max = 2) {
   const cur = new RegExp(profile.currentRe || '^$', 'i');
@@ -232,6 +232,7 @@ function jobCard(j, i) {
       ${ddPill(j)}${j.deadline ? `<span class="ddate">~${esc(j.deadline.slice(5).replace('-', '/'))}</span>` : ''}
       <span>· ${esc(SRC[j.source] || j.source)}${srcCount(j) > 1 ? ` 외 ${srcCount(j) - 1}곳` : ''}</span>
       ${applied[j.id] ? '<span class="tag ok">지원함</span>' : ''}
+      ${['kakao', 'naver', 'greenhouse'].includes(j.source) ? '<span class="tag official">기업 공식</span>' : ''}
       <span style="margin-left:auto"><button class="star ${isSaved ? 'on' : ''}" data-save="${esc(j.id)}" aria-label="관심 공고">${isSaved ? '★' : '☆'}</button></span>
     </div>
     <div>
@@ -258,10 +259,8 @@ function viewJobs() {
     .sort((a, b) => (urgency(a) === 'urgent' ? 0 : 1) - (urgency(b) === 'urgent' ? 0 : 1) || b.fit.score - a.fit.score);
   const urgentN = soonList.filter((j) => dday(j.deadline) <= 3).length;
   const strong = count((j) => j.fit.score >= 80);
-  const next = new Date(d.generatedAt);
-  next.setUTCMinutes(7, 0, 0);
-  if (next <= new Date(d.generatedAt)) next.setUTCHours(next.getUTCHours() + 1);
-  const mins = Math.max(0, Math.round((next - Date.now()) / 60000));
+  // 마지막 수집(자동·수동) 뒤 60분이 다음 자동 수집 (10분 간격으로 확인해서 최대 10분 늦을 수 있어요)
+  const mins = Math.round((new Date(d.generatedAt).getTime() + 60 * 60e3 - Date.now()) / 60000);
   const roleN = (r) => filtered({ ignore: 'role' }).filter((j) => r === 'all' || j.role === r).length;
   const f = state.f;
   const chip = (k, v, label) => `<button class="chip ${f[k] === v ? 'on' : ''}" data-f="${k}" data-v="${esc(v)}">${esc(label)}</button>`;
@@ -269,7 +268,7 @@ function viewJobs() {
 
   return `
   <section class="card hero">
-    <div class="hero-top"><span><i class="dot"></i>${fmtTime(d.generatedAt)} 수집 · ${ago(d.generatedAt)}</span><span>다음 자동 수집 약 ${mins}분 후</span></div>
+    <div class="hero-top"><span><i class="dot"></i>${fmtTime(d.generatedAt)} 수집 · ${ago(d.generatedAt)}</span><span>${live.running ? `수집 중 ${live.percent}%` : mins > 0 ? `다음 자동 수집 약 ${mins}분 후` : '곧 자동 수집'}</span></div>
     <h1>공고 ${all.length}건 중 <em>나에게 잘 맞는 공고 ${strong}건</em>${fresh && fresh < all.length ? `, 새 공고 ${fresh}건` : ''}</h1>
     <div class="stats">
       <button class="stat ${f.role === 'diag' && f.dom === 'cloud' ? 'on' : ''}" data-quick="cloud"><small>클라우드 진단</small><b class="p">${count((j) => j.role === 'diag' && j.domains.includes('cloud'))}</b></button>
@@ -514,8 +513,10 @@ function viewProfile() {
   <section class="card form">
     <h2>수집 상태</h2>
     <div class="src-status">
-      <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</span>
-      ${d.sources.map((s) => `<span class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '●' : '○'} ${esc(s.name)} ${s.count}건${s.ok ? '' : ' (이번 수집 실패, 이전 결과 유지)'}</span>`).join('')}
+      <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${Math.round((d.tookMs || 0) / 60000)}분 걸림</span>
+      <span>자동 수집: 마지막 수집 1시간 뒤 (수동으로 수집하면 그때부터 다시 1시간)</span>
+      ${live.tokenError ? `<span class="bad">⚠ ${esc(live.message)}</span>` : ''}
+      ${d.sources.map((s) => `<span class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '●' : '○'} ${esc(s.name)} ${s.count}건${s.ok ? '' : ` (이번 수집 실패${s.errors?.[0] ? ': ' + esc(s.errors[0].replace(/https?:\/\/\S+/g, '').slice(0, 60)) : ''})`}</span>`).join('')}
       <span>검색 키워드: ${esc(d.keywords.join(', '))}</span>
     </div>
   </section>`;
@@ -723,47 +724,114 @@ function setTheme(t) {
 }
 document.getElementById('btnTheme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 
-// ── 지금 업데이트 ───────────────────────────────────
+// ── 수집 상태 · 진행률 · 지금 업데이트 ─────────────────
 const $ref = document.getElementById('btnRefresh');
+const $pbar = document.getElementById('pbar');
+const live = { running: false, percent: 0, text: '', tokenError: false, message: '' };
+let pollTimer = null;
+let wasRunning = false;
+let autoKicked = false;
+
+function paintProgress() {
+  $ref.classList.toggle('spin', live.running);
+  $pbar.hidden = !live.running;
+  if (live.running) {
+    document.getElementById('pbarPct').textContent = `${live.percent}%`;
+    document.getElementById('pbarTxt').textContent = live.text || '수집 중';
+    document.getElementById('pbarFill').style.width = `${Math.max(3, live.percent)}%`;
+  }
+  const hero = document.querySelector('.hero-top span:last-child');
+  if (hero && live.running) hero.textContent = `수집 중 ${live.percent}%`;
+}
+
+// 수집이 끝나면 새 데이터가 사이트에 배포될 때까지 기다렸다가 반영해요 (보통 1~2분)
+async function waitForNewData(before) {
+  $pbar.hidden = false;
+  document.getElementById('pbarPct').textContent = '100%';
+  document.getElementById('pbarTxt').textContent = '수집 완료 · 사이트에 반영하는 중';
+  document.getElementById('pbarFill').style.width = '100%';
+  const until = Date.now() + 4 * 60e3;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 10000));
+    const d = await load(true).catch(() => null);
+    if (d && d.generatedAt !== before) {
+      $pbar.hidden = true;
+      render();
+      toast(`업데이트 완료: 공고 ${d.jobs.length}건`);
+      return;
+    }
+  }
+  $pbar.hidden = true;
+}
+
+async function pollStatus() {
+  clearTimeout(pollTimer);
+  let next = 60000;
+  try {
+    const st = await fetch('api/status', { cache: 'no-store' }).then((r) => r.json());
+    live.tokenError = !!st.tokenError;
+    live.message = st.message || '';
+    if (st.running) {
+      live.running = true;
+      live.percent = st.percent ?? 0;
+      live.text = st.text || '';
+      wasRunning = true;
+      next = 4000;
+    } else {
+      live.running = false;
+      if (st.checking) next = 8000;
+      if (wasRunning) {
+        wasRunning = false;
+        paintProgress();
+        waitForNewData(state.data?.generatedAt);
+      } else if (!autoKicked && state.data && Date.now() - new Date(state.data.generatedAt) > 75 * 60e3 && st.configured && !st.tokenError) {
+        // 자동 수집이 밀렸으면(75분 이상) 방문한 김에 한 번 수집을 요청해요
+        autoKicked = true;
+        fetch('api/refresh', { method: 'POST' }).then(() => setTimeout(pollStatus, 3000)).catch(() => {});
+      }
+    }
+  } catch {
+    live.running = false;
+  }
+  paintProgress();
+  if (document.visibilityState === 'visible') pollTimer = setTimeout(pollStatus, next);
+}
+
 async function manualRefresh() {
-  if ($ref.classList.contains('spin')) return;
+  if (live.running) return toast(`이미 수집 중이에요 (${live.percent}%)`);
   $ref.classList.add('spin');
-  const before = state.data?.generatedAt;
   try {
     const r = await fetch('api/refresh', { method: 'POST' });
     const j = await r.json().catch(() => ({}));
     toast(j.message || (r.ok ? '수집을 요청했어요' : '업데이트 요청에 실패했어요'), 3500);
-    if (!r.ok) {
-      await load(true);
-      render();
+    if (r.ok && (j.queued || j.running)) {
+      live.running = true;
+      live.percent = 0;
+      live.text = '수집 대기 중';
+      wasRunning = true;
+      paintProgress();
+      setTimeout(pollStatus, 3000);
       return;
     }
-    // 새 데이터가 배포될 때까지 15초마다 확인 (최대 8분)
-    const until = Date.now() + 8 * 60e3;
-    while (Date.now() < until) {
-      await new Promise((res) => setTimeout(res, 15000));
-      const d = await load(true).catch(() => null);
-      if (d && d.generatedAt !== before) {
-        render();
-        toast(`업데이트 완료: 공고 ${d.jobs.length}건`);
-        return;
-      }
-    }
-    toast('수집이 아직 진행 중이에요. 잠시 후 다시 확인해 주세요.');
+    await load(true);
+    render();
   } catch {
     await load(true).catch(() => null);
     render();
     toast('업데이트 서버에 연결하지 못해 최신 데이터만 다시 불러왔어요', 3500);
   } finally {
-    $ref.classList.remove('spin');
+    if (!live.running) $ref.classList.remove('spin');
   }
 }
 $ref.addEventListener('click', manualRefresh);
 
-// 열어 둔 채로 있으면 10분마다, 다시 화면을 켤 때마다 새 데이터 확인
-setInterval(() => load(true).then(render).catch(() => {}), 10 * 60e3);
+// 열어 둔 채로 있으면 10분마다, 다시 화면을 켤 때마다 새 데이터와 수집 상태 확인
+setInterval(() => !live.running && load(true).then(() => !state.job && render()).catch(() => {}), 10 * 60e3);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') load(true).then(() => !state.job && render()).catch(() => {});
+  if (document.visibilityState === 'visible') {
+    load(true).then(() => !state.job && render()).catch(() => {});
+    pollStatus();
+  }
 });
 
 // ── 시작 ───────────────────────────────────────────
@@ -771,7 +839,10 @@ readUrl();
 history.replaceState({ tab: state.tab, job: state.job, depth: history.state?.depth || 0 }, '', urlFor(state));
 render();
 load()
-  .then(render)
+  .then(() => {
+    render();
+    pollStatus();
+  })
   .catch((e) => {
     $app.innerHTML = `<div class="empty"><b>데이터를 불러오지 못했어요</b>${esc(e.message)}</div>`;
   });

@@ -134,3 +134,37 @@ t('do not merge different positions', () => {
   assert.ok(!sameJob(j('(주)에이치알비즈코리아', '게임 및 웹 모의해킹/게임보안 분석 및 대응 담당/세계적 게임사'), j('(주)에이치알비즈코리아', '[악성코드 분석] 게임보안 분석 및 대응 담당/세계적 게임사')));
   assert.ok(sameJob(j('㈜페이타랩', '[패스오더] `정보보호 담당자(전자금융 규제 대응)` 채용'), j('페이타랩(패스오더)', '정보보호 담당자(전자금융 규제 대응)')));
 });
+
+import * as kakao from '../scraper/sources/kakao.js';
+import * as greenhouse from '../scraper/sources/greenhouse.js';
+import { summarizeDetail } from '../scraper/detail.js';
+t('kakao careers parse + inline detail', () => {
+  const items = kakao.parse({ jobList: [
+    { realId: 'S-4771', closeFlag: false, jobOfferTitle: '[공동체] 카카오모빌리티 정보보호 관리체계 및 컴플라이언스 담당자', companyName: '카카오모빌리티', locationName: '판교', endDate: '2026-12-31 23:59:59', regDate: '2026-12-01', workContentDesc: '<ul><li>ISMS-P 인증 운영</li><li>클라우드(AWS) 보안 점검</li></ul>', qualification: '<p>정보보호 경력 3년 이상</p>' },
+    { realId: 'S-1', closeFlag: false, jobOfferTitle: '백엔드 개발자', companyName: '카카오' },
+  ] });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, 'https://careers.kakao.com/jobs/S-4771');
+  const c = classify(items[0], NOW);
+  assert.equal(c.deadline, '2026-12-31');
+  assert.equal(c.role, 'manager');
+  const d = summarizeDetail(items[0].detailText);
+  assert.ok(d.duties.some((x) => x.includes('ISMS-P')));
+  assert.ok(d.requirements[0].includes('3년'));
+});
+t('greenhouse parse with affiliate', () => {
+  const items = greenhouse.parse({ jobs: [
+    { id: 6960856003, title: '보안 엔지니어 (클라우드 보안) (Security Engineer)', absolute_url: 'https://toss.im/career/job-detail?gh_jid=6960856003', location: { name: 'Seoul' }, content: '&lt;p&gt;토스뱅크 소속&lt;/p&gt;&lt;h3&gt;합류하면 함께할 업무예요&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;AWS 보안 설계&lt;/li&gt;&lt;/ul&gt;' },
+    { id: 2, title: 'Product Owner', content: '' },
+  ] }, { company: '비바리퍼블리카(토스)', group: '토스' });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].company, '토스뱅크(토스)');
+  const c = classify(items[0], NOW);
+  assert.ok(c.domains.includes('cloud'));
+  assert.ok(c.companyTypes.includes('금융'));
+});
+t('big-corp combined posting relevance', () => {
+  assert.ok(isRelevant({ title: '2026년 IT부문 경력사원 수시채용', company: '(주)신한은행', sectors: '정보보안, 클라우드' }));
+  assert.ok(!isRelevant({ title: '2026년 IT부문 경력사원 수시채용', company: '(주)오늘의집', sectors: '정보보안' }));
+});
+console.log(`\n${n}개 테스트 통과(기업 채용 포함)`);

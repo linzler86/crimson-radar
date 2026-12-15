@@ -3,10 +3,15 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KEYWORDS } from './config.js';
-import { isRelevant, classify, dedupKey, sameJob, companyKey, parseDeadline } from './classify.js';
+import { isRelevant, classify, dedupKey, sameJob, companyKey, parseDeadline, roleOf, scoreOf } from './classify.js';
 import * as saramin from './sources/saramin.js';
 import * as jobkorea from './sources/jobkorea.js';
 import * as incruit from './sources/incruit.js';
+import * as kakao from './sources/kakao.js';
+import * as naver from './sources/naver.js';
+import * as greenhouse from './sources/greenhouse.js';
+import { hooks } from './http.js';
+import { report, flush } from './progress.js';
 import { summarizeDetail } from './detail.js';
 import { fetchDetailText, closeBrowser, mapLimit } from './fetch-details.js';
 import { estimateSalary } from './salary.js';
@@ -16,9 +21,11 @@ const MAX_NEW_DETAILS = Number(process.env.MAX_NEW_DETAILS || 80); // 한 번에
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'public', 'data', 'jobs.json');
 // 원티드는 GitHub 서버에서 접속하면 차단(403)돼서 자동 수집에서 뺐어요.
-const SOURCES = [saramin, jobkorea, incruit];
+// 채용 플랫폼 + 기업 채용 사이트(인하우스)
+const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse];
 // 상세 본문을 가장 잘 주는 사이트를 대표 링크로 써요
-const SOURCE_PRIORITY = ['saramin', 'wanted', 'jobkorea', 'incruit'];
+// (기업 채용 사이트가 있으면 그 원문이 가장 정확해서 맨 앞)
+const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'saramin', 'wanted', 'jobkorea', 'incruit'];
 
 async function readPrev() {
   try {
@@ -57,7 +64,7 @@ export function buildJobs(rawItems, prevJobs, now = new Date()) {
     // 같은 공고가 여러 사이트에 있으면 하나로 합치기
     cur.links.push(link);
     cur.keywords = [...new Set([...(cur.keywords || []), ...(it.keywords || [])])];
-    for (const f of ['deadline', 'deadlineLabel', 'postedAt', 'location', 'group', 'badge', 'sectors']) {
+    for (const f of ['deadline', 'deadlineLabel', 'postedAt', 'location', 'group', 'badge', 'sectors', 'detailText']) {
       if (!cur[f] && it[f]) cur[f] = it[f];
     }
     if (cur.expMin === null && it.expMin !== null) Object.assign(cur, { expMin: it.expMin, expMax: it.expMax, expAny: it.expAny, newOnly: it.newOnly, expText: it.expText });
@@ -70,7 +77,8 @@ export function buildJobs(rawItems, prevJobs, now = new Date()) {
   const nowIso = now.toISOString();
   return [...merged.values()].map((j) => {
     const prev = prevByKey.get(j.key);
-    const { sourceId, deadlineText, postedText, ...rest } = j;
+    const { sourceId, deadlineText, postedText, detailText, ...rest } = j;
+    if (detailText) rest.inlineDetail = detailText;
     return { id: `${j.source}:${sourceId}`, ...rest, firstSeen: prev?.firstSeen || nowIso };
   });
 }
@@ -81,7 +89,18 @@ async function main() {
   const raw = [];
   const sources = [];
 
+  // 진행률: 목록 수집 5→55%, 상세 읽기 55→95%, 저장 95→100%
+  const totalTicks = SOURCES.reduce((n, s) => n + (s.meta.inhouse ? 3 : KEYWORDS.length), 0);
+  let ticks = 0;
+  let curName = '';
+  hooks.tick = (kw) => {
+    ticks++;
+    report(5 + (Math.min(ticks, totalTicks) / totalTicks) * 50, `${curName} 공고 목록 (${kw})`);
+  };
+  await report(3, '수집 시작', { force: true });
+
   for (const src of SOURCES) {
+    curName = src.meta.name;
     const t0 = Date.now();
     let res;
     try {
@@ -130,18 +149,33 @@ async function main() {
   need.sort((a, b) => b.score - a.score);
   const todo = need.slice(0, MAX_NEW_DETAILS);
   console.log(`상세 페이지: 새로 ${todo.length}건 읽기 (대기 ${need.length - todo.length}건)`);
+  let doneDetails = 0;
+  await report(55, `상세 요약 ${todo.length}건 읽는 중`, { force: true });
   await mapLimit(todo, 3, async (j) => {
-    const text = await fetchDetailText(j).catch((e) => {
+    // 기업 채용 사이트 공고는 목록에 본문이 같이 와서 바로 요약해요
+    const text = j.inlineDetail || (await fetchDetailText(j).catch((e) => {
       console.log('  ! detail', j.id, e.message);
       return '';
-    });
+    }));
     j.detail = summarizeDetail(text);
     j.detailTries += 1;
+    doneDetails++;
+    report(55 + (doneDetails / Math.max(1, todo.length)) * 40, `상세 요약 ${doneDetails}/${todo.length}`);
   });
   await closeBrowser();
+  await report(96, '정리·저장 중', { force: true });
 
   for (const j of jobs) {
     const d = j.detail || {};
+    delete j.inlineDetail;
+    // 제목만으로 '기타'였던 공고는 상세 본문으로 직무를 다시 판단해요
+    if (j.role === 'other' && d.hasDetail) {
+      const r = roleOf(j, [...(d.duties || []), ...(d.requirements || [])].join('\n'));
+      if (r !== 'other') {
+        j.role = r;
+        j.score = scoreOf(j);
+      }
+    }
     if (!j.deadline && d.deadlineText) Object.assign(j, parseDeadline(d.deadlineText));
     if (d.address) j.address = d.address;
     j.salary = estimateSalary(j);
@@ -159,6 +193,8 @@ async function main() {
   await fs.mkdir(path.dirname(OUT), { recursive: true });
   await fs.writeFile(OUT, JSON.stringify(out, null, 0));
   console.log(`총 ${jobs.length}건 저장 → ${OUT}`);
+  await flush();
+  await report(100, `완료: 공고 ${jobs.length}건 (사이트 반영까지 1~2분)`, { force: true, state: 'success' });
 
   if (!sources.some((s) => s.ok)) {
     console.error('모든 사이트 수집 실패');
