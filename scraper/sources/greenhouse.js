@@ -2,7 +2,7 @@
 // 보드 이름이 확실하지 않은 곳은 후보를 순서대로 시도하고, 되는 것만 써요.
 import { get, eachKeyword } from '../http.js';
 
-export const meta = { id: 'greenhouse', name: '기업 채용(쿠팡·당근)', inhouse: true, links: [{ label: '쿠팡', url: 'https://www.coupang.jobs/kr/jobs/' }, { label: '당근', url: 'https://about.daangn.com/jobs/' }] };
+export const meta = { id: 'greenhouse', name: '기업 채용(쿠팡·당근)', inhouse: true, links: [{ label: '쿠팡', url: 'https://www.coupang.jobs/kr/jobs/' }, { label: '당근', url: 'https://careers.daangn.com/jobs/' }] };
 
 const BOARDS = [
   { company: '쿠팡', group: '쿠팡', slugs: ['coupang'] },
