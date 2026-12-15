@@ -14,4 +14,12 @@ for (const s of scripts) {
   if (i >= 0) console.log(`ctx ${s.split('/').pop()}: ${js.slice(Math.max(0, i - 150), i + 250).replace(/\s+/g, ' ')}`);
 }
 console.log('hosts: ' + [...hosts].slice(0, 40).join(' | '));
-console.log('paths: ' + [...paths].slice(0, 80).join(' | '));
+console.log('list-ish paths: ' + [...paths].filter((x) => /rcrt|anno|notice|recruit|job|pblanc|posting/i.test(x) && !/apply/.test(x)).slice(0, 60).join(' | '));
+// 헤더 이름 정의와 목록 요청 주변 코드
+for (const s of scripts) {
+  const js = await (await fetch(base + s, { headers: { 'User-Agent': UA } })).text();
+  for (const re of [/HEADERS\s*:\s*\{[^}]{0,300}\}/, /TICKET\s*:\s*"[^"]+"/, /\/v1\/[a-z/]*(?:rcrt|anno|recruit)[a-z/]*list[a-z/]*/i]) {
+    const m = js.match(re);
+    if (m) { const i = m.index; console.log(`def ${s.split('/').pop()}: ${js.slice(Math.max(0, i - 200), i + 400).replace(/\s+/g, ' ')}`); }
+  }
+}
