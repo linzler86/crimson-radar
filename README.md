@@ -16,6 +16,7 @@
 | [docs/SOURCES.md](docs/SOURCES.md) | 수집 사이트·수집 불가 사유·사이트 추가 방법 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 디자인 시스템 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 결정 기록 |
+| [docs/new-pc-setup.md](docs/new-pc-setup.md) | 새 PC(사무실 등)에서 같은 환경 만들기, 다른 프로젝트에 같은 구조 적용 |
 
 ## 처음 설정 (한 번만)
 1. GitHub 저장소 → Settings → Actions → General → Workflow permissions 를 **Read and write** 로.
