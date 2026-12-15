@@ -66,7 +66,8 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-di
 const isNew = (j) => j.firstSeen && Date.now() - new Date(j.firstSeen) < 24 * 3600e3;
 const ROLE = { diag: '진단', manager: '담당자', other: '기타 보안' };
 const DOM = { cloud: '클라우드', infra: '인프라', web: '웹/앱' };
-const SRC = { saramin: '사람인', jobkorea: '잡코리아', wanted: '원티드', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용' };
+const SRC = { saramin: '사람인', jobkorea: '잡코리아', wanted: '원티드', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용', toss: '토스 채용', sk: 'SK 채용', lg: 'LG 채용', jobflex: '금융사 채용' };
+const INHOUSE = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'lg', 'jobflex'];
 let toastT;
 function toast(msg, ms = 2600) {
   const t = document.getElementById('toast');
@@ -232,7 +233,7 @@ function jobCard(j, i) {
       ${ddPill(j)}${j.deadline ? `<span class="ddate">~${esc(j.deadline.slice(5).replace('-', '/'))}</span>` : ''}
       <span>· ${esc(SRC[j.source] || j.source)}${srcCount(j) > 1 ? ` 외 ${srcCount(j) - 1}곳` : ''}</span>
       ${applied[j.id] ? '<span class="tag ok">지원함</span>' : ''}
-      ${['kakao', 'naver', 'greenhouse'].includes(j.source) ? '<span class="tag official">기업 공식</span>' : ''}
+      ${INHOUSE.includes(j.source) ? '<span class="tag official">기업 공식</span>' : ''}
       <span style="margin-left:auto"><button class="star ${isSaved ? 'on' : ''}" data-save="${esc(j.id)}" aria-label="관심 공고">${isSaved ? '★' : '☆'}</button></span>
     </div>
     <div>
@@ -285,6 +286,10 @@ function viewJobs() {
       <span class="top">${ddPill(j)}<i class="fitmini ${j.fit.tier}">${j.fit.score}</i></span>
       <b>${esc(j.title)}</b><small><span class="cbs">${corpBadges(j, 1)}</span>${esc(j.company)}</small></button>`).join('')}</div>
   </section>` : ''}
+  ${(() => {
+    const bad = d.sources.filter((s) => !s.ok);
+    return bad.length ? `<button class="card warnbar" data-tab="profile">⚠ 이번 수집에서 ${bad.length}곳 실패: ${esc(bad.map((s) => s.name).join(', '))} <span>자세히 ›</span></button>` : '';
+  })()}
   ${!profile.start ? `<button class="card setup" data-tab="profile"><b>내 프로필을 설정하면 적합도 순위가 정확해져요</b><span>입사일, 현 직장, 역량을 입력하거나 다른 기기에서 복사한 프로필 코드를 붙여넣으세요 ›</span></button>` : ''}
   <label class="search"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
     <input id="q" type="search" placeholder="회사, 직무, 기술(AWS, ISMS…) 검색" value="${esc(f.q)}" enterkeyhint="search" /></label>
@@ -379,7 +384,7 @@ function viewDetail(j) {
     ${section('필요 역량 (자격 요건)', d.requirements)}
     ${d.skills?.length ? `<section class="card sec"><h2><i></i>요구 스킬</h2><div class="wrap">${d.skills.map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div></section>` : ''}
     ${section('우대 사항', d.preferred)}
-    ${!d.hasDetail ? `<section class="card sec"><div class="note">이 공고는 본문이 이미지이거나 외부 페이지라 자동 요약을 못 했어요. 아래 <b>원문 보기</b>에서 자격 요건을 확인해 주세요.</div></section>` : ''}
+    ${!d.hasDetail ? `<section class="card sec"><div class="note">${d.failed ? '이 공고의 상세 페이지를 불러오지 못해서(사이트 접속 오류) 자동 요약을 못 했어요.' : '이 공고는 본문이 이미지이거나 외부 페이지라 자동 요약을 못 했어요.'} 아래 <b>원문 보고 지원하기</b>에서 자격 요건을 확인해 주세요.</div></section>` : ''}
 
     <section class="card sec"><h2><i></i>적합도 계산</h2>
       <div class="bars">${parts.map(([k, v, m]) => `<span>${k}</span><div class="b"><i style="width:${Math.max(0, (v / m) * 100)}%"></i></div><span class="v">${v}/${m}</span>`).join('')}
@@ -397,6 +402,14 @@ function viewDetail(j) {
     <button class="btn ${isApplied ? 'done' : ''}" data-apply="${esc(j.id)}">${isApplied ? '✓ 지원함' : '지원 완료'}</button>
     <a class="btn primary" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">원문 보고 지원하기 ↗</a>
   </div></div>`;
+}
+
+// 수집 상태 한 줄: 정상 / 실패(이유) / 상세 요약 실패 수
+function srcLine(s) {
+  const err = (s.errors?.[0] || '').replace(/https?:\/\/\S+/g, '').trim().slice(0, 70);
+  if (!s.ok) return `<span class="bad">○ ${esc(s.name)} — 이번 수집 실패${err ? `: ${esc(err)}` : ''}${s.listed ? ` (이전 결과 ${s.listed}건 유지)` : ''}</span>`;
+  const df = s.detailFailed ? ` · 상세 요약 실패 ${s.detailFailed}건(원문 확인)` : '';
+  return `<span class="ok">● ${esc(s.name)} — 공고 ${s.listed ?? s.count}건${df}${s.count === 0 ? ' (지금 보안 공고 없음)' : ''}</span>`;
 }
 
 // ── 화면: 마감 달력 ─────────────────────────────────
@@ -516,7 +529,12 @@ function viewProfile() {
       <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${Math.round((d.tookMs || 0) / 60000)}분 걸림</span>
       <span>자동 수집: 마지막 수집 1시간 뒤 (수동으로 수집하면 그때부터 다시 1시간)</span>
       ${live.tokenError ? `<span class="bad">⚠ ${esc(live.message)}</span>` : ''}
-      ${d.sources.map((s) => `<span class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '●' : '○'} ${esc(s.name)} ${s.count}건${s.ok ? '' : ` (이번 수집 실패${s.errors?.[0] ? ': ' + esc(s.errors[0].replace(/https?:\/\/\S+/g, '').slice(0, 60)) : ''})`}</span>`).join('')}
+      <b class="st-h">채용 플랫폼</b>
+      ${d.sources.filter((s) => !s.inhouse).map(srcLine).join('')}
+      <b class="st-h">기업 공식 채용 사이트</b>
+      ${d.sources.filter((s) => s.inhouse).map(srcLine).join('')}
+      <b class="st-h">자동 수집하지 못하는 곳</b>
+      ${(d.unsupported || []).map((u) => `<span class="na">✕ <b>${esc(u.name)}</b> — ${esc(u.reason)}<br><small>→ ${esc(u.how)}</small></span>`).join('')}
       <span>검색 키워드: ${esc(d.keywords.join(', '))}</span>
     </div>
   </section>`;

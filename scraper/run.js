@@ -10,6 +10,11 @@ import * as incruit from './sources/incruit.js';
 import * as kakao from './sources/kakao.js';
 import * as naver from './sources/naver.js';
 import * as greenhouse from './sources/greenhouse.js';
+import * as toss from './sources/toss.js';
+import * as sk from './sources/sk.js';
+import * as lg from './sources/lg.js';
+import * as jobflex from './sources/jobflex.js';
+import { UNSUPPORTED } from './catalog.js';
 import { hooks } from './http.js';
 import { report, flush } from './progress.js';
 import { summarizeDetail } from './detail.js';
@@ -22,10 +27,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'public', 'data', 'jobs.json');
 // 원티드는 GitHub 서버에서 접속하면 차단(403)돼서 자동 수집에서 뺐어요.
 // 채용 플랫폼 + 기업 채용 사이트(인하우스)
-const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse];
+const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse, toss, sk, lg, jobflex];
 // 상세 본문을 가장 잘 주는 사이트를 대표 링크로 써요
 // (기업 채용 사이트가 있으면 그 원문이 가장 정확해서 맨 앞)
-const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'saramin', 'wanted', 'jobkorea', 'incruit'];
+const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'lg', 'jobflex', 'saramin', 'wanted', 'jobkorea', 'incruit'];
 
 async function readPrev() {
   try {
@@ -112,6 +117,7 @@ async function main() {
     sources.push({
       id: src.meta.id,
       name: src.meta.name,
+      inhouse: !!src.meta.inhouse,
       ok,
       count: res.items.length,
       errors: res.errors.slice(0, 5),
@@ -160,6 +166,7 @@ async function main() {
       return '';
     }));
     j.detail = summarizeDetail(text);
+    if (!text) j.detail.failed = true;
     j.detailTries += 1;
     doneDetails++;
     report(55 + (doneDetails / Math.max(1, todo.length)) * 40, `상세 요약 ${doneDetails}/${todo.length}`);
@@ -184,8 +191,15 @@ async function main() {
   }
   jobs.sort((a, b) => b.score - a.score || (b.postedAt || '').localeCompare(a.postedAt || ''));
 
+  // 사이트별 상세 요약 실패 수 (수집 상태 화면에 표시)
+  for (const s of sources) {
+    const mine = jobs.filter((j) => j.source === s.id);
+    s.listed = mine.length;
+    s.detailFailed = mine.filter((j) => j.detail?.failed).length;
+  }
   const out = {
     generatedAt: new Date().toISOString(),
+    unsupported: UNSUPPORTED,
     tookMs: Date.now() - started,
     keywords: KEYWORDS,
     sources,

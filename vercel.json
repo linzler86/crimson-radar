@@ -6,14 +6,315 @@
   "headers": [
     {
       "source": "/data/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
     },
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "no-referrer" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 0 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 0 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 0 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 1 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 1 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 1 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 2 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 2 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 2 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 3 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 3 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 3 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 4 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 4 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 4 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 5 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 5 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 5 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 6 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 6 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 6 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 7 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 7 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 7 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 8 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 8 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 8 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 9 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 9 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 9 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 10 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 10 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 10 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 11 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 11 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 11 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 12 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 12 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 12 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 13 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 13 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 13 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 14 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 14 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 14 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 15 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 15 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 15 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 16 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 16 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 16 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 17 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 17 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 18 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 18 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 18 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 19 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 19 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 19 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 20 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 20 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 20 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 21 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 21 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 21 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 22 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 22 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 22 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "5 23 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "25 23 * * *"
+    },
+    {
+      "path": "/api/refresh?auto=1",
+      "schedule": "45 23 * * *"
     }
   ]
 }

@@ -19,7 +19,13 @@ async function saraminText(job) {
 }
 
 async function incruitText(job) {
-  const buf = await get(job.url, { asBuffer: true });
+  let buf;
+  try {
+    buf = await get(job.url, { asBuffer: true });
+  } catch {
+    // job.incruit.com 이 오류(520)를 내면 인크루트 모바일 공고 페이지로 다시 시도해요
+    buf = await get(`https://m.incruit.com/jobdb_info/jobpost.asp?job=${job.id.split(':')[1]}`, { asBuffer: true });
+  }
   const head = buf.subarray(0, 2000).toString('latin1');
   const html = /charset=["']?euc-kr/i.test(head) ? iconv.decode(buf, 'euc-kr') : buf.toString('utf8');
   return htmlToText(html).slice(0, 8000);
@@ -74,6 +80,12 @@ export async function fetchDetailText(job) {
       return saraminText(job);
     case 'incruit':
       return incruitText(job);
+    case 'toss':
+    case 'sk':
+      return htmlToText(await get(job.url)).slice(0, 8000);
+    case 'lg':
+    case 'jobflex':
+      return renderedText(job.url);
     case 'jobkorea':
       return renderedText(job.url, { trimStart: '총 1개의 포지션', trimEnd: '로그인하고 비슷한' });
     case 'wanted':

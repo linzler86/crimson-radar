@@ -321,6 +321,12 @@ select.sort {
 .src-status { font-size: 12.5px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
 .src-status .ok { color: var(--green); }
 .src-status .bad { color: var(--primary); }
+.src-status .st-h { margin-top: 8px; color: var(--ink); font-size: 13px; }
+.src-status .na { color: var(--ink-3); line-height: 1.45; }
+.src-status .na b { color: var(--ink-2); }
+.src-status small { color: var(--ink-3); }
+.warnbar { display: flex; width: 100%; gap: 8px; align-items: center; text-align: left; padding: 10px 14px; margin-bottom: 10px; cursor: pointer; border-color: var(--amber); background: var(--amber-soft); color: var(--amber); font-size: 13px; font-weight: 650; }
+.warnbar span { margin-left: auto; white-space: nowrap; }
 
 /* ── 하단 탭 ─────────────────────────────── */
 .tabs {

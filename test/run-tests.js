@@ -168,3 +168,28 @@ t('big-corp combined posting relevance', () => {
   assert.ok(!isRelevant({ title: '2026년 IT부문 경력사원 수시채용', company: '(주)오늘의집', sectors: '정보보안' }));
 });
 console.log(`\n${n}개 테스트 통과(기업 채용 포함)`);
+
+import * as sk from '../scraper/sources/sk.js';
+import * as toss from '../scraper/sources/toss.js';
+t('SK careers parse', () => {
+  const items = sk.parse({ success: true, totalCount: 1, list: [{ noticeID: 'R262485', title: '보안 진단 엔지니어', jobRole: '정보보안', recruitType: '경력', workingArea: '경기/인천', corpName: 'SK주식회사(AX)', start: '2026년 11월 04일(수)', end: '2026년 12월 21일(월)' }] });
+  assert.equal(items[0].url, 'https://www.skcareers.com/Recruit/Detail/R262485');
+  const c = classify(items[0], NOW);
+  assert.equal(c.deadline, '2026-12-21');
+  assert.equal(c.role, 'diag');
+  assert.ok(c.companyTypes.includes('대기업'));
+});
+t('Toss next-data parse', () => {
+  const nd = { props: { pageProps: { dehydratedState: { queries: [{ state: { data: [{ id: 1, positions: [
+    { id: 7711619003, title: 'Information Security Manager (보안정책)', company: '토스', category: 'security', subcategory: '정보 보안', detailedPositionName: '3년 이상', keywords: ['보안'], hasClosingDate: false },
+    { id: 2, title: 'Product Designer', company: '토스', category: 'design' },
+    { id: 3, title: 'Security Engineer (클라우드 보안)', company: '토스뱅크', category: 'security', hasClosingDate: false },
+  ] }] } }] } } } };
+  const html = `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nd)}</script></html>`;
+  const items = toss.parse(html);
+  assert.equal(items.length, 2);
+  assert.equal(items[1].company, '토스뱅크(토스)');
+  const c = classify(items[1], NOW);
+  assert.ok(c.companyTypes.includes('금융') && c.domains.includes('cloud'));
+});
+console.log(`\n${n}개 테스트 통과(SK·토스 포함)`);
