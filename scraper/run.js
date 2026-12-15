@@ -112,7 +112,8 @@ async function main() {
     } catch (e) {
       res = { items: [], errors: [e.message] };
     }
-    const ok = res.items.length > 0;
+    // 기업 채용 사이트는 지금 열린 보안 공고가 없으면 0건이 정상이에요 (오류가 없으면 성공)
+    const ok = res.items.length > 0 || (!!src.meta.inhouse && res.errors.length === 0);
     sources.push({
       id: src.meta.id,
       name: src.meta.name,
