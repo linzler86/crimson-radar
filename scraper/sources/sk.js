@@ -3,7 +3,7 @@
 import { eachKeyword, sleep } from '../http.js';
 import { USER_AGENT } from '../config.js';
 
-export const meta = { id: 'sk', name: 'SK 채용', inhouse: true, links: [{ label: 'SK 채용', url: 'https://www.skcareers.com/Recruit' }] };
+export const meta = { id: 'sk', name: 'SK 채용', inhouse: true, links: [{ label: 'SK 채용', url: 'https://www.skcareers.com/Recruit?SearchText=%EB%B3%B4%EC%95%88', filtered: true }] };
 const KEYWORDS = ['보안', '정보보호', 'Security'];
 const BASE = 'https://www.skcareers.com';
 

@@ -18,6 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/${{ inputs.script || 'probe.mjs' }}
+      - run: node scripts/probes/${{ inputs.script || 'probe.mjs' }}
         env:
           PROBE_URLS: ${{ inputs.urls }}

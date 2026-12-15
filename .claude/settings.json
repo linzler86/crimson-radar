@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./public/data/jobs.json)",
+      "Read(./package-lock.json)",
+      "Read(./node_modules/**)"
+    ]
+  }
+}

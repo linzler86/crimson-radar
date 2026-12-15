@@ -365,7 +365,7 @@ function viewDetail(j) {
   const ringColor = { s: 'var(--primary)', a: 'var(--amber)', b: 'var(--blue)', c: 'var(--ink-3)' }[fit.tier];
   const addr = j.address || d.address || j.location;
   const list = (arr) => `<ul>${arr.map((x) => `<li>${highlight(x)}</li>`).join('')}</ul>`;
-  const section = (title, arr) => (arr?.length ? `<section class="card sec"><h2><i></i>${title}</h2>${list(arr)}</section>` : '');
+  const section = (title, arr) => (arr?.length ? `<section class="card dsec"><h2><i></i>${title}</h2>${list(arr)}</section>` : '');
   const parts = [
     ['직무', fit.parts.role, 30],
     ['연차', fit.parts.exp, 20],
@@ -413,16 +413,16 @@ function viewDetail(j) {
     </div><div class="d-right">
     ${section('주요 업무', d.duties)}
     ${section('필요 역량 (자격 요건)', d.requirements)}
-    ${d.skills?.length ? `<section class="card sec"><h2><i></i>요구 스킬</h2><div class="wrap">${d.skills.map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div></section>` : ''}
+    ${d.skills?.length ? `<section class="card dsec"><h2><i></i>요구 스킬</h2><div class="wrap">${d.skills.map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div></section>` : ''}
     ${section('우대 사항', d.preferred)}
-    ${!d.hasDetail ? `<section class="card sec"><div class="note">${d.failed ? '이 공고의 상세 페이지를 불러오지 못해서(사이트 접속 오류) 자동 요약을 못 했어요.' : '이 공고는 본문이 이미지이거나 외부 페이지라 자동 요약을 못 했어요.'} 아래 <b>원문 보고 지원하기</b>에서 자격 요건을 확인해 주세요.</div></section>` : ''}
+    ${!d.hasDetail ? `<section class="card dsec"><div class="note">${d.failed ? '이 공고의 상세 페이지를 불러오지 못해서(사이트 접속 오류) 자동 요약을 못 했어요.' : '이 공고는 본문이 이미지이거나 외부 페이지라 자동 요약을 못 했어요.'} 아래 <b>원문 보고 지원하기</b>에서 자격 요건을 확인해 주세요.</div></section>` : ''}
 
-    <section class="card sec"><h2><i></i>적합도 계산</h2>
+    <section class="card dsec"><h2><i></i>적합도 계산</h2>
       <div class="bars">${parts.map(([k, v, m]) => `<span>${k}</span><div class="b"><i style="width:${Math.max(0, (v / m) * 100)}%"></i></div><span class="v">${v}/${m}</span>`).join('')}
       ${fit.parts.gap ? `<span>보완</span><div></div><span class="v" style="color:var(--primary)">${fit.parts.gap}</span>` : ''}</div>
     </section>
 
-    <section class="card sec"><h2><i></i>이 공고가 올라온 곳 ${j.links?.length > 1 ? `<span class="tag">${j.links.length}곳 · 하나로 합침</span>` : ''}</h2>
+    <section class="card dsec"><h2><i></i>이 공고가 올라온 곳 ${j.links?.length > 1 ? `<span class="tag">${j.links.length}곳 · 하나로 합침</span>` : ''}</h2>
       <div class="links">${(j.links || [{ source: j.source, url: j.url }]).map((l) => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(SRC[l.source] || l.source)} ↗</a>`).join('')}</div>
       ${j.links?.length > 1 ? `<p class="note" style="margin:10px 0 0">사람인·잡코리아·원티드 등에 같은 회사의 같은 포지션이 따로 올라와 있어서 하나로 정리했어요. 어느 링크로 지원해도 같은 공고예요.</p>` : ''}
     </section>
@@ -439,7 +439,7 @@ function viewDetail(j) {
 // filtered: 보안 공고만 걸러진 주소 / 아니면 채용 홈(사이트에서 '보안' 검색 필요)
 const siteLinks = (links) => {
   const ls = (links || []).filter((l) => l.url);
-  const html = ls.map((l) => `<a class="golink ${l.filtered ? 'sec' : ''}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc((l.label || '').replace(/\s*채용$/, ''))} ${l.filtered ? '보안 공고' : '채용 홈'} ↗</a>`).join('');
+  const html = ls.map((l) => `<a class="golink ${l.filtered ? 'is-sec' : ''}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc((l.label || '').replace(/\s*채용$/, ''))} ${l.filtered ? '보안 공고' : '채용 홈'} ↗</a>`).join('');
   return html;
 };
 function naLine(u) {
@@ -576,7 +576,7 @@ function viewProfile() {
       <b class="st-h">기업 공식 채용 사이트</b>
       ${d.sources.filter((s) => s.inhouse).map(srcLine).join('')}
       <b class="st-h">자동 수집하지 못하는 곳</b>
-      <small class="gohint">링크: <b class="sec">보안 공고</b>는 보안 공고만 걸러진 화면, <b>채용 홈</b>은 그 사이트에서 '보안'으로 검색해 주세요</small>
+      <small class="gohint">링크: <b class="is-sec">보안 공고</b>는 보안 공고만 걸러진 화면, <b>채용 홈</b>은 그 사이트에서 '보안'으로 검색해 주세요</small>
       ${(d.unsupported || []).map(naLine).join('')}
       <span>검색 키워드: ${esc(d.keywords.join(', '))}</span>
     </div>

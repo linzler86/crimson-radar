@@ -2,7 +2,7 @@
 // careers.kakao.com 이 화면에 쓰는 공개 공고 목록 데이터를 읽어요. 업무·자격요건이 함께 들어 있어요.
 import { get, eachKeyword, sleep } from '../http.js';
 
-export const meta = { id: 'kakao', name: '카카오 채용', inhouse: true, links: [{ label: '카카오 채용', url: 'https://careers.kakao.com/jobs?keyword=%EB%B3%B4%EC%95%88&page=1', filtered: true }] };
+export const meta = { id: 'kakao', name: '카카오 채용', inhouse: true, links: [{ label: '카카오 채용', url: 'https://careers.kakao.com/jobs?company=ALL&keyword=%EB%B3%B4%EC%95%88&page=1', filtered: true }] };
 const KEYWORDS = ['보안', '정보보호', 'Security'];
 const SEC = /보안|정보\s?보호|security|취약점|모의\s?해킹|침해|privacy|개인정보/i;
 

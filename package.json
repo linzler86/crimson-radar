@@ -6,7 +6,8 @@
   "description": "보안 진단/담당자 채용 공고 수집 사이트",
   "scripts": {
     "collect": "node scraper/run.js",
-    "test": "node test/run-tests.js"
+    "test": "node test/run-tests.js",
+    "peek": "node scripts/peek.mjs"
   },
   "engines": {
     "node": ">=20"
