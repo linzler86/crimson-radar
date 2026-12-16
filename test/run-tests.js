@@ -8,6 +8,7 @@ import { classify, isRelevant, parseExperience, parseDeadline, companyTypesOf } 
 import { buildJobs } from '../scraper/run.js';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { get as httpGet } from '../scraper/http.js';
 import { decide, MANUAL_DAILY_MAX } from '../api/refresh.js';
 import refresh from '../api/refresh.js';
 
@@ -255,5 +256,24 @@ t('due.js: 자동 실행도 1시간 간격을 지킴', () => {
   t('뉴스 저장소 권한이 없어도 채용 수집은 실행', () => { assert.equal(noNews.out.news, 'error-404'); assert.equal(noNews.out.queued, true); assert.equal(noNews.posts.length, 1); });
   t('예약 호출 한 번으로 두 저장소를 깨움', () => { assert.equal(both.posts.length, 2); assert.ok(both.posts.every((p) => JSON.parse(p[1]).inputs.auto === 'true')); });
   t('버튼은 채용 수집만, GET 단독은 거절', () => { assert.equal(manual.posts.length, 1); assert.equal(JSON.parse(manual.posts[0][1]).inputs.auto, 'false'); assert.equal(get.out.code, 405); });
+}
+{
+  const keep = globalThis.fetch;
+  const tryGet = async (fail, times) => {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; if (calls <= times) return fail(); return new Response('ok'); };
+    const r = await httpGet('https://example.test/', { retryDelayMs: 1 }).catch((e) => e.message);
+    return [r, calls];
+  };
+  const timeout = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT', message: 'Connect Timeout' } }); };
+  const once = await tryGet(timeout, 1);
+  const always = await tryGet(timeout, 9);
+  const denied = await tryGet(() => new Response('', { status: 403 }), 9);
+  globalThis.fetch = keep;
+  t('연결 시간 초과는 한 번 더 시도, 403은 다시 시도하지 않음', () => {
+    assert.deepEqual(once, ['ok', 2]);
+    assert.equal(always[1], 2);
+    assert.equal(denied[1], 1);
+  });
 }
 console.log(`\n${n}개 테스트 통과(SK·토스 포함)`);

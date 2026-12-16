@@ -2,7 +2,7 @@ import { USER_AGENT, REQUEST_DELAY_MS } from './config.js';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function get(url, { asBuffer = false, headers = {}, timeoutMs = 20000 } = {}) {
+async function getOnce(url, { asBuffer = false, headers = {}, timeoutMs = 20000 } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -24,6 +24,19 @@ export async function get(url, { asBuffer = false, headers = {}, timeoutMs = 200
     throw e;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// 연결이 안 된 경우(시간 초과·끊김)만 잠시 뒤 한 번 더 시도해요.
+// 사이트가 응답으로 거절한 것(HTTP 403 등)은 다시 시도하지 않아요.
+export const isConnectError = (e) => /UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN/.test(String(e?.cause?.code || ''));
+export async function get(url, opts = {}) {
+  try {
+    return await getOnce(url, opts);
+  } catch (e) {
+    if (!isConnectError(e)) throw e;
+    await sleep(opts.retryDelayMs ?? 5000);
+    return getOnce(url, opts);
   }
 }
 
