@@ -131,9 +131,11 @@ async function main() {
   const raw = [];
   const sources = [];
   const now = new Date();
-  // 깊은 수집: 마지막 깊은 수집 뒤 6시간이 지났거나 처음일 때
-  const deep = process.env.DEEP === 'true' || !prev.deepAt || now - new Date(prev.deepAt) >= (DEEP_EVERY_H * 60 - 20) * 60e3;
-  console.log(deep ? `깊은 수집 (검색어마다 최대 ${DEEP_PAGES}쪽)` : '기본 수집 (검색어마다 1쪽)');
+  // 깊은 수집: 사이트마다 마지막 깊은 수집 뒤 6시간이 지났거나 처음일 때.
+  // 접속이 안 돼서 못 한 사이트는 다음 회차에 다시 시도해요.
+  const deepAt = { ...(typeof prev.deepAt === 'object' ? prev.deepAt : {}) };
+  const isDeep = (id) => PAGED.has(id) && (process.env.DEEP === 'true' || !deepAt[id] || now - new Date(deepAt[id]) >= (DEEP_EVERY_H * 60 - 20) * 60e3);
+  const down = new Set(); // 이번에 접속이 안 된 사이트
 
   // 진행률: 목록 수집 5→55%, 상세 읽기 55→95%, 저장 95→100%
   const totalTicks = SOURCES.reduce((n, s) => n + (s.meta.inhouse ? 3 : KEYWORDS.length), 0);
@@ -148,6 +150,7 @@ async function main() {
   for (const src of SOURCES) {
     curName = src.meta.name;
     const t0 = Date.now();
+    const deep = isDeep(src.meta.id);
     let res;
     try {
       res = await src.collect(KEYWORDS, { pages: deep ? DEEP_PAGES : 1 });
@@ -166,6 +169,8 @@ async function main() {
       errors: res.errors.slice(0, 5),
       ms: Date.now() - t0,
     });
+    if (deep && !res.errors.length) deepAt[src.meta.id] = now.toISOString();
+    if (res.errors.length && !res.items.length) down.add(src.meta.id);
     raw.push(...res.items);
     // 검색형 사이트이거나 이번에 오류가 있었으면, 안 보인 공고를 바로 지우지 않고 잠시 유지해요.
     if (PAGED.has(src.meta.id) || res.errors.length) {
@@ -173,7 +178,7 @@ async function main() {
       raw.push(...kept);
       if (kept.length) console.log(`[${src.meta.id}] 이번에 안 보인 공고 ${kept.length}건 유지`);
     }
-    console.log(`[${src.meta.id}] ${res.items.length}건 (${res.errors.length} errors)`);
+    console.log(`[${src.meta.id}] ${res.items.length}건 (${res.errors.length} errors)${deep ? ` · 깊은 수집 ${DEEP_PAGES}쪽` : ''}`);
     res.errors.forEach((e) => console.log('  !', e));
   }
 
@@ -195,6 +200,12 @@ async function main() {
     } else {
       j.detailTries = retry ? 0 : p?.detailTries || 0;
       if (p?.detail) j.detail = p.detail;
+      if (!j.inlineDetail && down.has(j.source)) {
+        // 접속이 안 되는 사이트의 상세 페이지는 이번에 열지 않아요
+        j.detail = j.detail || { hasDetail: false, failed: true };
+        if (p?.detailV) j.detailV = p.detailV;
+        continue;
+      }
       need.push(j);
     }
   }
@@ -255,7 +266,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     unsupported: UNSUPPORTED,
     tookMs: Date.now() - started,
-    deepAt: deep ? now.toISOString() : prev.deepAt,
+    deepAt,
     keywords: KEYWORDS,
     sources,
     count: jobs.length,

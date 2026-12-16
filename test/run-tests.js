@@ -344,4 +344,12 @@ t('기사처럼 쓴 본문에서 업무·자격·우대 뽑기', () => {
   assert.equal(summarize(body).hasDetail, true);
   assert.deepEqual(summarize('주요업무\n• 취약점 진단\n자격요건\n• 경력 3년 이상이며 관련 업무 경험이 있는 분').duties, ['취약점 진단']);
 });
+t('건물 경비·안내 공고는 빼고 정보보안 공고는 남김', () => {
+  const r = (title) => isRelevant({ title, company: '가나', sectors: '' });
+  assert.equal(r('판교 사옥 보안대원 모집'), false);
+  assert.equal(r('[DMC역] YTN 보안 데스크 직원 채용'), false);
+  assert.equal(r('정보보안 담당자 채용'), true);
+  assert.equal(r('정보보안 직원 모집'), true);
+  assert.equal(r('클라우드 보안 엔지니어'), true);
+});
 console.log(`\n${n}개 테스트 통과(SK·토스 포함)`);
