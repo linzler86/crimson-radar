@@ -1,9 +1,15 @@
 name: collect-jobs
+run-name: ${{ github.event_name == 'schedule' && '예약 확인' || inputs.auto && '자동 수집' || '수동 수집' }}
 
 on:
   schedule:
     - cron: '*/10 * * * *'  # 10분마다 확인 → 마지막 수집 후 1시간이 지났을 때만 실제로 수집
-  workflow_dispatch:         # 사이트의 '지금 업데이트' 버튼이 이걸 실행해요
+  workflow_dispatch:         # api/refresh.js 가 실행해요 (Vercel 예약 = auto, '지금 업데이트' 버튼 = 수동)
+    inputs:
+      auto:
+        description: 자동 실행(마지막 수집 뒤 1시간이 안 됐으면 건너뜀)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,6 +28,8 @@ jobs:
 
       - name: 수집 시간 확인
         id: due
+        env:
+          AUTO: ${{ inputs.auto }}
         run: node scraper/due.js
 
       - uses: actions/setup-node@v4

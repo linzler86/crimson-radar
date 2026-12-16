@@ -12,14 +12,14 @@ GitHub Actions (collect.yml)                    Vercel
 |---|---|
 | `public/index.html` `app.js` `fit.js` `style.css` | 사이트. `app.js`는 화면·필터·라우팅, `fit.js`는 적합도 계산(브라우저에서) |
 | `public/data/jobs.json` | 수집 결과. 봇이 매시 갱신. **직접 읽지 말고 `npm run peek`** |
-| `api/refresh.js` | 수집 실행 요청(1시간 간격 판단, 3분 쿨다운, 실행 중이면 건너뜀) |
+| `api/refresh.js` | 수집 실행 요청. 자동은 마지막 실행 뒤 55분, 수동은 10분 간격·24시간 20번. 자동일 때 보안 뉴스 저장소 수집도 깨움 |
 | `api/status.js` | 실행 중 여부·진행률 |
 | `scraper/run.js` | 수집 순서: 목록(5→55%) → 상세(55→95%) → 저장 |
 | `scraper/sources/*.js` | 사이트별 목록 수집. `meta`(id·이름·inhouse·links) + `collect()` |
 | `scraper/classify.js` | 관련성·직무·분야·기업 유형·연차·마감 파싱, 중복 합치기 |
 | `scraper/detail.js` `fetch-details.js` | 상세 페이지 → 주요업무/자격/우대/급여/근무지 요약 |
 | `scraper/catalog.js` | 자동 수집 못 하는 사이트: 사유·대안·링크 |
-| `scraper/due.js` | 예약 실행 때 마지막 수집 후 55분 지났는지 |
+| `scraper/due.js` | 예약·자동 실행 때 마지막 수집 후 1시간이 지났는지 한 번 더 확인 |
 | `scraper/salary.js` | 기업 유형별 3년차 연봉 추정표 |
 | `scripts/peek.mjs` | jobs.json 요약 조회 (토큰 절약용) |
 | `scripts/ui-shots.mjs` | 화면 스크린샷 (모바일·데스크톱, 다크·라이트) |

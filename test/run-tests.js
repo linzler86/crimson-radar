@@ -6,6 +6,10 @@ import * as incruit from '../scraper/sources/incruit.js';
 import * as wanted from '../scraper/sources/wanted.js';
 import { classify, isRelevant, parseExperience, parseDeadline, companyTypesOf } from '../scraper/classify.js';
 import { buildJobs } from '../scraper/run.js';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { decide, MANUAL_DAILY_MAX } from '../api/refresh.js';
+import refresh from '../api/refresh.js';
 
 const NOW = new Date('2026-12-14T19:00:00Z'); // KST 2026-12-15 04:00
 let n = 0;
@@ -192,4 +196,64 @@ t('Toss next-data parse', () => {
   const c = classify(items[1], NOW);
   assert.ok(c.companyTypes.includes('금융') && c.domains.includes('cloud'));
 });
+
+// ── 수집 실행 판단 (api/refresh.js, scraper/due.js)
+const T0 = Date.parse('2026-12-16T03:00:00Z');
+const run = (min, o = {}) => ({ event: 'workflow_dispatch', status: 'completed', display_title: '자동 수집', created_at: new Date(T0 - min * 60e3).toISOString(), ...o });
+t('자동 실행: 55분 안이면 건너뛰고, 지났으면 실행', () => {
+  assert.equal(decide([run(20)], { auto: true, now: T0 }).run, false);
+  assert.equal(decide([run(54)], { auto: true, now: T0 }).run, false);
+  assert.equal(decide([run(56)], { auto: true, now: T0 }).run, true);
+  assert.equal(decide([], { auto: true, now: T0 }).run, true);
+  assert.equal(decide([run(70, { status: 'in_progress' })], { auto: true, now: T0 }).running, true);
+  assert.equal(decide([run(5, { event: 'schedule' }), run(60)], { auto: true, now: T0 }).run, true);
+});
+t('하루 72번 불러도 수집은 26번 이하', () => {
+  const runs = [];
+  for (let m = 5; m < 24 * 60; m += 20) {
+    const now = T0 + m * 60e3;
+    if (decide(runs, { auto: true, now }).run) runs.push({ event: 'workflow_dispatch', status: 'completed', created_at: new Date(now).toISOString() });
+  }
+  assert.ok(runs.length >= 22 && runs.length <= 26, `${runs.length}번`);
+});
+t('수동 실행: 10분 쿨다운과 하루 한도', () => {
+  assert.equal(decide([run(4)], { auto: false, now: T0 }).run, false);
+  assert.equal(decide([run(12)], { auto: false, now: T0 }).run, true);
+  const many = Array.from({ length: MANUAL_DAILY_MAX }, (_, i) => run(15 + i * 12, { display_title: '수동 수집' }));
+  assert.equal(decide(many, { auto: false, now: T0 }).run, false);
+  assert.equal(decide(many, { auto: true, now: T0 + 60 * 60e3 }).run, true);
+});
+t('due.js: 자동 실행도 1시간 간격을 지킴', () => {
+  const due = (env) => execFileSync('node', ['scraper/due.js'], { env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: 'workflow_dispatch', ...env } }).toString();
+  assert.match(due({ AUTO: 'true', INTERVAL_MIN: '99999999' }), /건너뜀/);
+  const last = (Date.now() - new Date(JSON.parse(fs.readFileSync('public/data/jobs.json', 'utf8')).generatedAt)) / 60e3;
+  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 12) }), /→ 수집/);
+  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 20) }), /건너뜀/);
+  assert.match(due({ AUTO: 'false', INTERVAL_MIN: '99999999' }), /수동 실행/);
+});
+{
+  // GitHub 조회가 실패하면 자동 실행을 하지 않아야 해요 (예전에는 이때 그대로 수집해서 하루 70번 넘게 돌았음)
+  const keep = { fetch: globalThis.fetch, t: process.env.GH_TOKEN, r: process.env.GH_REPO };
+  Object.assign(process.env, { GH_TOKEN: 'x', GH_REPO: 'a/crimson-radar' });
+  const call = async (handler, method, query) => {
+    const posts = [];
+    globalThis.fetch = async (u, i = {}) => { if (i.method === 'POST') posts.push([u, i.body]); return handler(u, i); };
+    let out;
+    const res = { setHeader() {}, status(c) { return { json: (j) => (out = { code: c, ...j }) }; } };
+    await refresh({ method, query }, res);
+    return { out, posts };
+  };
+  const J = (o, status = 200) => new Response(status === 204 ? null : JSON.stringify(o), { status });
+  const fail = await call(() => J({}, 500), 'GET', { auto: '1' });
+  const noNews = await call((u, i) => (u.includes('briefing.yml') ? J({}, 404) : i.method === 'POST' ? J(null, 204) : J({ workflow_runs: [] })), 'GET', { auto: '1' });
+  const both = await call((u, i) => (i.method === 'POST' ? J(null, 204) : J({ workflow_runs: [] })), 'GET', { auto: '1' });
+  const manual = await call((u, i) => (i.method === 'POST' ? J(null, 204) : J({ workflow_runs: [] })), 'POST', {});
+  const get = await call(() => J({}), 'GET', {});
+  globalThis.fetch = keep.fetch;
+  for (const [k, v] of [['GH_TOKEN', keep.t], ['GH_REPO', keep.r]]) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  t('GitHub 조회 실패 시 자동 실행 안 함', () => { assert.equal(fail.posts.length, 0); assert.equal(fail.out.code, 502); });
+  t('뉴스 저장소 권한이 없어도 채용 수집은 실행', () => { assert.equal(noNews.out.news, 'error-404'); assert.equal(noNews.out.queued, true); assert.equal(noNews.posts.length, 1); });
+  t('예약 호출 한 번으로 두 저장소를 깨움', () => { assert.equal(both.posts.length, 2); assert.ok(both.posts.every((p) => JSON.parse(p[1]).inputs.auto === 'true')); });
+  t('버튼은 채용 수집만, GET 단독은 거절', () => { assert.equal(manual.posts.length, 1); assert.equal(JSON.parse(manual.posts[0][1]).inputs.auto, 'false'); assert.equal(get.out.code, 405); });
+}
 console.log(`\n${n}개 테스트 통과(SK·토스 포함)`);

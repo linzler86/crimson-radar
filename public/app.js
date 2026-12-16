@@ -855,7 +855,7 @@ async function pollStatus() {
       } else if (!autoKicked && state.data && Date.now() - new Date(state.data.generatedAt) > 75 * 60e3 && st.configured && !st.tokenError) {
         // 자동 수집이 밀렸으면(75분 이상) 방문한 김에 한 번 수집을 요청해요
         autoKicked = true;
-        fetch('api/refresh', { method: 'POST' }).then(() => setTimeout(pollStatus, 3000)).catch(() => {});
+        fetch('api/refresh?auto=1', { method: 'POST' }).then(() => setTimeout(pollStatus, 3000)).catch(() => {});
       }
     }
   } catch {
