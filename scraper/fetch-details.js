@@ -18,17 +18,28 @@ async function saraminText(job) {
   return htmlToText(html).slice(0, 8000);
 }
 
+// 브라우저가 설치되지 않아 화면을 그릴 수 없을 때 (공고 문제가 아님)
+export class NoBrowserError extends Error {}
+
+const decodeKr = (buf) => {
+  const head = buf.subarray(0, 2000).toString('latin1');
+  return /charset=["']?euc-kr/i.test(head) ? iconv.decode(buf, 'euc-kr') : buf.toString('utf8');
+};
+
 async function incruitText(job) {
+  const no = job.id.split(':')[1];
+  // 본문은 공고 페이지 안의 별도 프레임(jobpostcont.asp)에 있어요
+  const body = await get(`https://job.incruit.com/s_common/jobpost/jobpostcont.asp?job=${no}`, { asBuffer: true })
+    .then((b) => htmlToText(decodeKr(b)))
+    .catch(() => '');
   let buf;
   try {
     buf = await get(job.url, { asBuffer: true });
   } catch {
     // job.incruit.com 이 오류(520)를 내면 인크루트 모바일 공고 페이지로 다시 시도해요
-    buf = await get(`https://m.incruit.com/jobdb_info/jobpost.asp?job=${job.id.split(':')[1]}`, { asBuffer: true });
+    buf = await get(`https://m.incruit.com/jobdb_info/jobpost.asp?job=${no}`, { asBuffer: true });
   }
-  const head = buf.subarray(0, 2000).toString('latin1');
-  const html = /charset=["']?euc-kr/i.test(head) ? iconv.decode(buf, 'euc-kr') : buf.toString('utf8');
-  return htmlToText(html).slice(0, 8000);
+  return `${body.slice(0, 6000)}\n${htmlToText(decodeKr(buf)).slice(0, 8000)}`.trim();
 }
 
 let browserPromise = null;
@@ -46,7 +57,7 @@ async function browser() {
 
 async function renderedText(url, { trimStart, trimEnd } = {}) {
   const b = await browser();
-  if (!b) return '';
+  if (!b) throw new NoBrowserError('브라우저 없음');
   const ctx = await b.newContext({ userAgent: USER_AGENT, locale: 'ko-KR', viewport: { width: 1280, height: 1600 } });
   const page = await ctx.newPage();
   try {

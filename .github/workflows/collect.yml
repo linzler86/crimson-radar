@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'schedule' && '예약 확인' || inputs.auto 
 
 on:
   schedule:
-    - cron: '*/10 * * * *'  # 10분마다 확인 → 마지막 수집 후 1시간이 지났을 때만 실제로 수집
+    - cron: '17,47 * * * *'  # 예비. 실제로는 거의 돌지 않아서 Vercel 예약(api/refresh.js)이 주로 실행해요
   workflow_dispatch:         # api/refresh.js 가 실행해요 (Vercel 예약 = auto, '지금 업데이트' 버튼 = 수동)
     inputs:
       auto:
@@ -22,9 +22,10 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - name: 저장소 받기
+        uses: actions/checkout@v6
 
       - name: 수집 시간 확인
         id: due
@@ -32,10 +33,11 @@ jobs:
           AUTO: ${{ inputs.auto }}
         run: node scraper/due.js
 
-      - uses: actions/setup-node@v4
+      - name: Node 준비
+        uses: actions/setup-node@v6
         if: steps.due.outputs.run == 'true'
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: 패키지 설치
@@ -44,14 +46,20 @@ jobs:
 
       - name: Playwright 브라우저 캐시
         if: steps.due.outputs.run == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Chromium 설치 (상세 페이지 읽기용)
         if: steps.due.outputs.run == 'true'
-        run: npx playwright install --with-deps chromium
+        # 시스템 패키지는 브라우저가 실제로 안 뜰 때만 설치해요. (패키지 서버가 막혀 수집 전체가 실패한 적이 있음)
+        # 여기서 실패해도 목록 수집은 계속하고, 화면을 그려야 하는 공고의 상세 요약만 다음으로 미뤄요.
+        continue-on-error: true
+        run: |
+          npx playwright install chromium
+          check() { node -e "import('playwright').then(async({chromium})=>{const b=await chromium.launch();await b.close()})"; }
+          check || { npx playwright install-deps chromium; check; }
 
       - name: 수집
         if: steps.due.outputs.run == 'true'

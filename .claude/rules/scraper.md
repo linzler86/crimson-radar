@@ -8,4 +8,4 @@ paths: ["scraper/**/*.js", "scripts/probes/**", ".github/workflows/*.yml", "api/
 - 기업 공식 사이트(`inhouse`)는 오류 없이 0건이면 정상.
 - 파서를 바꾸면 `test/run-tests.js`에 케이스를 추가하고 `npm test`.
 - 요청 간격 `REQUEST_DELAY_MS`(1.5초)를 줄이지 않는다.
-- 예약 수집은 Vercel 예약 72개 + 55분 판단(`scraper/due.js`, `api/refresh.js`). GitHub 예약 실행에 기대지 않는다.
+- 예약 수집은 Vercel 예약 72개 + 45분 판단(`scraper/due.js`, `api/refresh.js`). GitHub 예약 실행에 기대지 않는다.

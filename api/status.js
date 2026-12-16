@@ -2,7 +2,7 @@
 // 진행률은 수집기가 GitHub 커밋 상태(collect-progress)로 보내 준 값을 읽어요.
 const WORKFLOW = 'collect.yml';
 // 수집 단계 전(설치 등)의 대략적인 진행률
-const SETUP_PCT = { 'Set up job': 1, 'Run actions/checkout@v4': 1, '수집 시간 확인': 2, 'Run actions/setup-node@v4': 2, '패키지 설치': 2, 'Playwright 브라우저 캐시': 3, 'Chromium 설치 (상세 페이지 읽기용)': 3 };
+const SETUP_PCT = { 'Set up job': 1, '저장소 받기': 1, '수집 시간 확인': 2, 'Node 준비': 2, '패키지 설치': 2, 'Playwright 브라우저 캐시': 3, 'Chromium 설치 (상세 페이지 읽기용)': 3 };
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

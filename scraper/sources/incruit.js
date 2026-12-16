@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import iconv from 'iconv-lite';
-import { get, eachKeyword } from '../http.js';
+import { get, eachKeyword, eachPage } from '../http.js';
 
 export const meta = { id: 'incruit', name: '인크루트', links: [{ label: '인크루트', url: 'https://search.incruit.com/list/search.asp?col=job&kw=%C1%A4%BA%B8%BA%B8%BE%C8', filtered: true }] };
 
@@ -41,10 +41,13 @@ export function parse(html) {
   return out;
 }
 
-export async function collect(keywords) {
-  return eachKeyword(keywords, async (kw) => {
-    const url = 'https://search.incruit.com/list/search.asp?col=job&kw=' + eucKr(kw);
-    const buf = await get(url, { asBuffer: true });
-    return parse(iconv.decode(buf, 'euc-kr'));
-  });
+export async function collect(keywords, { pages = 1 } = {}) {
+  const seen = new Set();
+  return eachKeyword(keywords, (kw) =>
+    eachPage(async (page) => {
+      const url = `https://search.incruit.com/list/search.asp?col=job&kw=${eucKr(kw)}${page > 1 ? `&startno=${(page - 1) * 30}` : ''}`;
+      const buf = await get(url, { asBuffer: true });
+      return parse(iconv.decode(buf, 'euc-kr'));
+    }, { pages, seen })
+  );
 }

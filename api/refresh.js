@@ -1,12 +1,15 @@
 // /api/refresh → GitHub Actions 수집 워크플로를 실행해요.
 //   POST /api/refresh         '지금 업데이트' 버튼 (10분에 한 번, 24시간에 20번까지)
-//   GET·POST ?auto=1          Vercel 예약·밀린 데이터로 방문했을 때. 마지막 실행 뒤 55분이 지났을 때만 실행
-// 같은 예약으로 보안 뉴스 저장소의 수집도 깨워요(auto 일 때만, 똑같이 55분 기준).
+//   GET·POST ?auto=1          Vercel 예약·밀린 데이터로 방문했을 때. 마지막 실행 뒤 45분이 지났을 때만 실행
+// 같은 예약으로 보안 뉴스 저장소의 수집도 깨워요(auto 일 때만, 똑같은 기준).
 // Vercel 환경 변수: GH_TOKEN (두 저장소의 Actions 읽기/쓰기), GH_REPO (예: 아이디/crimson-radar)
 //                  NEWS_REPO (선택. 없으면 같은 아이디의 security-news-briefing)
 const WORKFLOW = 'collect.yml';
 const NEWS_WORKFLOW = 'briefing.yml';
-export const AUTO_GAP_MIN = 55;
+// 예약은 시각이 들쭉날쭉해서, 45분으로 둬야 실제 간격이 1시간 안팎이 돼요 (하루 많아야 32번)
+export const AUTO_GAP_MIN = 45;
+// 직전 실행이 실패로 끝났으면 이만큼만 기다리고 한 번 더 해 봐요 (두 번 연속 실패하면 다시 45분)
+export const RETRY_AFTER_FAIL_MIN = 15;
 export const MANUAL_COOLDOWN_MIN = 10;
 export const MANUAL_DAILY_MAX = 20; // Vercel 무료 배포 한도(하루 100번)를 두 사이트가 나눠 써요
 
@@ -18,7 +21,9 @@ export function decide(runs, { auto, now = Date.now() }) {
   if (mine.some((r) => r.status !== 'completed')) return { run: false, running: true, message: '이미 수집 중이에요. 진행률을 보여 드릴게요.' };
   const age = mine[0] ? minutesSince(mine[0].created_at, now) : Infinity;
   if (auto) {
-    return age < AUTO_GAP_MIN ? { run: false, skipped: true, message: `마지막 수집 ${Math.round(age)}분 전이라 건너뛰어요` } : { run: true };
+    const failed = (r) => ['failure', 'timed_out'].includes(r?.conclusion);
+    const gap = failed(mine[0]) && !failed(mine[1]) ? RETRY_AFTER_FAIL_MIN : AUTO_GAP_MIN;
+    return age < gap ? { run: false, skipped: true, message: `마지막 수집 ${Math.round(age)}분 전이라 건너뛰어요` } : { run: true };
   }
   if (age < MANUAL_COOLDOWN_MIN) return { run: false, message: `방금 수집했어요. ${Math.ceil(MANUAL_COOLDOWN_MIN - age)}분 뒤에 다시 눌러 주세요.` };
   const manual = mine.filter((r) => /수동/.test(r.display_title || '') && minutesSince(r.created_at, now) < 24 * 60).length;

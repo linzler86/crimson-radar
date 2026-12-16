@@ -146,7 +146,7 @@ export function parseDeadline(text, now = new Date()) {
   const today = iso(y, mo, k.getUTCDate());
   if (!t) return { deadline: null, deadlineLabel: '' };
   if (/상시|채용시|수시/.test(t)) return { deadline: null, deadlineLabel: '상시채용' };
-  if (/오늘\s?마감/.test(t)) return { deadline: today, deadlineLabel: '오늘마감' };
+  if (/오늘\s?마감|^\s*\d{1,2}시\s?마감/.test(t)) return { deadline: today, deadlineLabel: '오늘마감' };
   if (/내일\s?마감/.test(t)) {
     const n = KST(new Date(now.getTime() + 864e5));
     return { deadline: iso(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate()), deadlineLabel: '내일마감' };

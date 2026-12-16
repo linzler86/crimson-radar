@@ -20,6 +20,13 @@ export const KEYWORDS = [
   '카드 정보보안',
 ];
 
+// 채용 플랫폼(사람인·잡코리아·인크루트)을 훑는 깊이.
+// 평소에는 첫 쪽만 보고, DEEP_EVERY_H 시간마다 여러 쪽을 넘겨 첫 쪽에서 밀려난 공고까지 찾아요.
+export const DEEP_EVERY_H = 6;
+export const DEEP_PAGES = 4;
+// 이번에 안 보인 공고를 얼마나 유지할지. 이 시간 안에 다시 안 보이면 내려간 공고로 봐요.
+export const KEEP_UNSEEN_H = 72;
+
 // 요청 사이 대기 시간(ms) — 사이트에 부담을 주지 않도록 천천히 가져와요.
 export const REQUEST_DELAY_MS = 1500;
 

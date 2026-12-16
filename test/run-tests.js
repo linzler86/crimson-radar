@@ -5,10 +5,12 @@ import * as jobkorea from '../scraper/sources/jobkorea.js';
 import * as incruit from '../scraper/sources/incruit.js';
 import * as wanted from '../scraper/sources/wanted.js';
 import { classify, isRelevant, parseExperience, parseDeadline, companyTypesOf } from '../scraper/classify.js';
-import { buildJobs } from '../scraper/run.js';
+import { buildJobs, keepUnseen } from '../scraper/run.js';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { get as httpGet } from '../scraper/http.js';
+import { get as httpGet, eachKeyword, eachPage } from '../scraper/http.js';
+import { extractProse, summarizeDetail as summarize } from '../scraper/detail.js';
+import { parseDeadline as dl } from '../scraper/classify.js';
 import { decide, MANUAL_DAILY_MAX } from '../api/refresh.js';
 import refresh from '../api/refresh.js';
 
@@ -201,21 +203,21 @@ t('Toss next-data parse', () => {
 // ── 수집 실행 판단 (api/refresh.js, scraper/due.js)
 const T0 = Date.parse('2026-12-16T03:00:00Z');
 const run = (min, o = {}) => ({ event: 'workflow_dispatch', status: 'completed', display_title: '자동 수집', created_at: new Date(T0 - min * 60e3).toISOString(), ...o });
-t('자동 실행: 55분 안이면 건너뛰고, 지났으면 실행', () => {
+t('자동 실행: 45분 안이면 건너뛰고, 지났으면 실행', () => {
   assert.equal(decide([run(20)], { auto: true, now: T0 }).run, false);
-  assert.equal(decide([run(54)], { auto: true, now: T0 }).run, false);
-  assert.equal(decide([run(56)], { auto: true, now: T0 }).run, true);
+  assert.equal(decide([run(44)], { auto: true, now: T0 }).run, false);
+  assert.equal(decide([run(46)], { auto: true, now: T0 }).run, true);
   assert.equal(decide([], { auto: true, now: T0 }).run, true);
   assert.equal(decide([run(70, { status: 'in_progress' })], { auto: true, now: T0 }).running, true);
   assert.equal(decide([run(5, { event: 'schedule' }), run(60)], { auto: true, now: T0 }).run, true);
 });
-t('하루 72번 불러도 수집은 26번 이하', () => {
+t('하루 72번 불러도 수집은 32번 이하', () => {
   const runs = [];
   for (let m = 5; m < 24 * 60; m += 20) {
     const now = T0 + m * 60e3;
     if (decide(runs, { auto: true, now }).run) runs.push({ event: 'workflow_dispatch', status: 'completed', created_at: new Date(now).toISOString() });
   }
-  assert.ok(runs.length >= 22 && runs.length <= 26, `${runs.length}번`);
+  assert.ok(runs.length >= 22 && runs.length <= 32, `${runs.length}번`);
 });
 t('수동 실행: 10분 쿨다운과 하루 한도', () => {
   assert.equal(decide([run(4)], { auto: false, now: T0 }).run, false);
@@ -228,8 +230,8 @@ t('due.js: 자동 실행도 1시간 간격을 지킴', () => {
   const due = (env) => execFileSync('node', ['scraper/due.js'], { env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: 'workflow_dispatch', ...env } }).toString();
   assert.match(due({ AUTO: 'true', INTERVAL_MIN: '99999999' }), /건너뜀/);
   const last = (Date.now() - new Date(JSON.parse(fs.readFileSync('public/data/jobs.json', 'utf8')).generatedAt)) / 60e3;
-  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 12) }), /→ 수집/);
-  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 20) }), /건너뜀/);
+  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 30) }), /→ 수집/);
+  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 40) }), /건너뜀/);
   assert.match(due({ AUTO: 'false', INTERVAL_MIN: '99999999' }), /수동 실행/);
 });
 {
@@ -276,4 +278,70 @@ t('due.js: 자동 실행도 1시간 간격을 지킴', () => {
     assert.equal(denied[1], 1);
   });
 }
+
+t('실패한 자동 실행은 15분 뒤 한 번 더, 연속 실패면 45분', () => {
+  const bad = { conclusion: 'failure' };
+  assert.equal(decide([run(10, bad), run(80)], { auto: true, now: T0 }).run, false);
+  assert.equal(decide([run(16, bad), run(80)], { auto: true, now: T0 }).run, true);
+  assert.equal(decide([run(16, bad), run(40, bad)], { auto: true, now: T0 }).run, false);
+  assert.equal(decide([run(46, bad), run(70, bad)], { auto: true, now: T0 }).run, true);
+});
+{
+  const down = Object.assign(new Error('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+  let tried = 0;
+  const r1 = await eachKeyword(['a', 'b', 'c', 'd', 'e'], async () => { tried++; throw down; }, { delayMs: 0 });
+  let n403 = 0;
+  const r2 = await eachKeyword(['a', 'b', 'c', 'd', 'e'], async () => { n403++; throw new Error('HTTP 500'); }, { delayMs: 0 });
+  t('연결이 3번 연속 안 되면 남은 검색어는 건너뜀 (HTTP 오류는 계속)', () => {
+    assert.equal(tried, 3);
+    assert.match(r1.errors.at(-1), /2개는 이번에 건너뛰/);
+    assert.equal(n403, 5);
+    assert.equal(r2.errors.length, 5);
+  });
+  const mk = (...ids) => ids.map((x) => ({ sourceId: x }));
+  const pagesOf = async (list, opt) => { let c = 0; const out = await eachPage(async (p) => { c++; const v = list[p - 1]; if (v instanceof Error) throw v; return v; }, { delayMs: 0, seen: new Set(), ...opt }); return [out.length, c]; };
+  const a = await pagesOf([mk('1', '2'), mk('3'), mk('4'), mk('5')], { pages: 4 });
+  const b = await pagesOf([mk('1', '2'), mk('1', '2'), mk('9')], { pages: 4 });
+  const c = await pagesOf([mk('1'), new Error('x')], { pages: 4 });
+  const d = await pagesOf([mk('1'), mk('2')], { pages: 1 });
+  t('쪽 넘기기: 새 공고가 없으면 멈추고, 뒤쪽 실패는 앞쪽을 살림', () => { assert.deepEqual([a, b, c, d], [[5, 4], [4, 2], [1, 2], [1, 1]]); });
+}
+t('이번에 안 보인 공고는 72시간 유지, 접속 실패 중에는 계속 유지', () => {
+  const now = new Date('2026-12-16T03:00:00Z');
+  const raw = (o) => ({ source: 'saramin', sourceId: '11111111', title: '클라우드 보안 엔지니어', company: '가나', url: 'https://s/?rec_idx=11111111', expText: '경력 3년↑', deadlineText: '~ 01/10', postedText: '', keywords: ['클라우드 보안'], ...o });
+  const jk = raw({ source: 'jobkorea', sourceId: '22222222', url: 'https://j/22222222' });
+  const first = buildJobs([raw({}), jk], [], now);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].links.length, 2);
+  // 1시간 뒤: 사람인 첫 쪽에서 밀려남, 잡코리아는 보임
+  const later = new Date(now.getTime() + 3600e3);
+  const kept = keepUnseen('saramin', [], first, { now: later });
+  const second = buildJobs([...kept, jk], first, later);
+  assert.equal(second.length, 1);
+  assert.equal(second[0].links.length, 2);
+  assert.equal(second[0].id, first[0].id);
+  assert.equal(second[0].firstSeen, first[0].firstSeen);
+  assert.equal(second[0].deadline, '2027-01-10');
+  assert.equal(second[0].expMin, 3);
+  assert.ok(!('kept' in second[0]) && !('seenAt' in second[0]));
+  // 73시간 동안 안 보이면 내려간 것으로, 접속 실패면 유지
+  const far = new Date(now.getTime() + 73 * 3600e3);
+  assert.equal(keepUnseen('saramin', [], second, { now: far }).length, 0);
+  assert.equal(keepUnseen('saramin', [], second, { now: far, failed: true }).length, 1);
+  // 다시 보이면 유지 목록에 넣지 않음
+  assert.equal(keepUnseen('saramin', [raw({})], second, { now: later }).length, 0);
+  // 대표 사이트에서만 내려가면 남은 사이트가 대표가 됨
+  const only = buildJobs(keepUnseen('jobkorea', [], second, { now: later }), second, later);
+  assert.equal(only[0].id, 'jobkorea:22222222');
+});
+t("'23시 마감'은 오늘 마감", () => { assert.equal(dl('23시 마감', new Date('2026-12-16T03:00:00Z')).deadline, '2026-12-16'); });
+t('기사처럼 쓴 본문에서 업무·자격·우대 뽑기', () => {
+  const body = '가나다 주식회사가 클라우드 보안 담당자 채용을 진행한다. 주요 업무는 방화벽과 권한 관리, 클라우드 보안 정책 운영, 신규 서비스 보안성 검토 등이다. 지원 자격은 정보보안 관련 경력 5년 이상이며 AWS 환경 운영 경험이 필요하다. 정보보안기사 등 관련 자격증을 가진 지원자는 우대한다. 지원서 접수는 12월 31일까지 홈페이지에서 진행된다.';
+  const s = extractProse(body);
+  assert.equal(s.duties.length, 1);
+  assert.equal(s.requirements.length, 1);
+  assert.equal(s.preferred.length, 1);
+  assert.equal(summarize(body).hasDetail, true);
+  assert.deepEqual(summarize('주요업무\n• 취약점 진단\n자격요건\n• 경력 3년 이상이며 관련 업무 경험이 있는 분').duties, ['취약점 진단']);
+});
 console.log(`\n${n}개 테스트 통과(SK·토스 포함)`);

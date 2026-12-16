@@ -121,9 +121,31 @@ export function extractFacts(text) {
   return facts;
 }
 
+// 제목 없이 기사처럼 풀어 쓴 본문(인크루트)에서 문장 단위로 뽑기
+const PROSE = {
+  preferred: /우대|있으면\s?(?:좋|유리)|가점/,
+  requirements: /자격|지원\s?(?:가능|대상)|경력\s?\d+\s?년|\d+\s?년\s?이상|필수|요구|갖춘|보유한|경험이\s?있/,
+  duties: /주요\s?업무|담당\s?업무|업무를|업무는|담당(?:하게|한다|할)|수행(?:하게|한다|할)|맡게|맡는|역할/,
+};
+export function extractProse(text) {
+  const out = { duties: [], requirements: [], preferred: [] };
+  const sentences = (text || '').replace(/\s+/g, ' ').split(/(?<=[다요]\.)\s+/).map((x) => x.trim());
+  for (const line of sentences) {
+    if (line.length < 20 || line.length > 400 || !/[다요]\.$/.test(line)) continue;
+    if (/채용을 진행한다|접수|전형|제출|복지|복리|휴가|마감|홈페이지/.test(line)) continue;
+    const k = Object.keys(PROSE).find((x) => PROSE[x].test(line));
+    if (k && out[k].length < 5) out[k].push(line.length > 200 ? line.slice(0, 197) + '…' : line);
+  }
+  return out;
+}
+
 export function summarizeDetail(text) {
   if (!text || text.length < 30) return { hasDetail: false };
-  const sec = extractSections(text);
+  let sec = extractSections(text);
+  if (!sec.duties.length && !sec.requirements.length) {
+    const prose = extractProse(text);
+    if (prose.duties.length || prose.requirements.length) sec = { ...prose, preferred: sec.preferred.length ? sec.preferred : prose.preferred };
+  }
   const facts = extractFacts(text);
   if (!sec.preferred.length && facts.preferredShort) sec.preferred = facts.preferredShort;
   delete facts.preferredShort;

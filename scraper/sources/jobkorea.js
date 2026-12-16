@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { get, eachKeyword } from '../http.js';
+import { get, eachKeyword, eachPage } from '../http.js';
 
 export const meta = { id: 'jobkorea', name: '잡코리아', links: [{ label: '잡코리아', url: 'https://www.jobkorea.co.kr/Search/?stext=%EC%A0%95%EB%B3%B4%EB%B3%B4%EC%95%88', filtered: true }] };
 
@@ -40,9 +40,12 @@ export function parse(html) {
   return out;
 }
 
-export async function collect(keywords) {
-  return eachKeyword(keywords, async (kw) => {
-    const url = 'https://www.jobkorea.co.kr/Search/?tabType=recruit&stext=' + encodeURIComponent(kw);
-    return parse(await get(url));
-  });
+export async function collect(keywords, { pages = 1 } = {}) {
+  const seen = new Set();
+  return eachKeyword(keywords, (kw) =>
+    eachPage(async (page) => {
+      const url = `https://www.jobkorea.co.kr/Search/?tabType=recruit&stext=${encodeURIComponent(kw)}${page > 1 ? `&Page_No=${page}` : ''}`;
+      return parse(await get(url));
+    }, { pages, seen })
+  );
 }

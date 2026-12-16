@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { get, eachKeyword } from '../http.js';
+import { get, eachKeyword, eachPage } from '../http.js';
 
 export const meta = { id: 'saramin', name: '사람인', links: [{ label: '사람인', url: 'https://www.saramin.co.kr/zf_user/search/recruit?searchword=%EC%A0%95%EB%B3%B4%EB%B3%B4%EC%95%88', filtered: true }] };
 
@@ -34,11 +34,14 @@ export function parse(html) {
   return out;
 }
 
-export async function collect(keywords) {
-  return eachKeyword(keywords, async (kw) => {
-    const url =
-      'https://www.saramin.co.kr/zf_user/search/recruit?searchType=search&recruitPageCount=40&recruitSort=reg_dt&searchword=' +
-      encodeURIComponent(kw);
-    return parse(await get(url));
-  });
+export async function collect(keywords, { pages = 1 } = {}) {
+  const seen = new Set();
+  return eachKeyword(keywords, (kw) =>
+    eachPage(async (page) => {
+      const url =
+        `https://www.saramin.co.kr/zf_user/search/recruit?searchType=search&recruitPageCount=40&recruitSort=reg_dt&recruitPage=${page}&searchword=` +
+        encodeURIComponent(kw);
+      return parse(await get(url));
+    }, { pages, seen })
+  );
 }
