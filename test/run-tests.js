@@ -3,16 +3,13 @@ import assert from 'node:assert/strict';
 import * as saramin from '../scraper/sources/saramin.js';
 import * as jobkorea from '../scraper/sources/jobkorea.js';
 import * as incruit from '../scraper/sources/incruit.js';
-import * as wanted from '../scraper/sources/wanted.js';
 import { classify, isRelevant, parseExperience, parseDeadline, companyTypesOf } from '../scraper/classify.js';
 import { buildJobs, keepUnseen } from '../scraper/run.js';
-import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { get as httpGet, eachKeyword, eachPage } from '../scraper/http.js';
 import { extractProse, summarizeDetail as summarize } from '../scraper/detail.js';
-import { parseDeadline as dl } from '../scraper/classify.js';
-import { decide, MANUAL_DAILY_MAX } from '../api/refresh.js';
-import refresh from '../api/refresh.js';
+import refresh, { decide, waitsForHour, MANUAL_DAILY_MAX } from '../api/refresh.js';
+import control from '../api/control.js';
+import status from '../api/status.js';
 
 const NOW = new Date('2026-12-14T19:00:00Z'); // KST 2026-12-15 04:00
 let n = 0;
@@ -35,7 +32,6 @@ const INCRUIT = `<ul class="c_row" jobno="2611100003381"><li class="c_col"><div 
 <div class="cl_md"><span>경기 성남시 분당구</span><span>경력 7년↑</span><span>학력무관</span><span>정규직</span></div><div class="cl_btm"><span>네트워크·보안엔지니어,</span> <span>응용개발자</span></div></div>
 <div class="cell_last"><div class="cl_btm"><span>채용시</span><span>(2026.11.10 등록)</span></div></div></li></ul>`;
 
-const WANTED = { data: [{ id: 403280, company: { name: '트러스트옵스랩스' }, position: 'Security Architect (5~10년)', annual_from: 5, annual_to: 10 }] };
 
 t('saramin parse', () => {
   const [it] = saramin.parse(SARAMIN);
@@ -77,12 +73,6 @@ t('incruit parse', () => {
   assert.equal(c.postedAt, '2026-11-10');
 });
 
-t('wanted parse', () => {
-  const [it] = wanted.parse(WANTED);
-  const c = classify(it, NOW);
-  assert.equal(c.expMin, 5); assert.equal(c.expMax, 10);
-  assert.equal(c.url, 'https://www.wanted.co.kr/wd/403280');
-});
 
 t('relevance filter', () => {
   const ok = (title) => isRelevant({ title, sectors: '' });
@@ -124,7 +114,6 @@ t('merge duplicates across sources', () => {
   assert.equal(jobs[0].source, 'saramin');
 });
 
-console.log(`\n${n}개 테스트 통과`);
 
 import { sameJob } from '../scraper/classify.js';
 t('fuzzy same-job matching', () => {
@@ -134,7 +123,6 @@ t('fuzzy same-job matching', () => {
   assert.ok(!sameJob(j('에스케이쉴더스㈜', 'Cloud 보안 컨설팅 경력직 채용', 3), j('에스케이쉴더스㈜', 'Cloud 보안 컨설팅 PM 경력직 채용', 7)));
   assert.ok(!sameJob(j('(주)신한은행', '[신한은행] 취약점 진단/모의해킹 경력직 채용'), j('(주)신한은행', '[신한은행] 보안 인프라 아키텍트 경력직 채용')));
 });
-console.log(`\n${n}개 테스트 통과(추가 포함)`);
 t('do not merge different positions', () => {
   const j = (company, title) => ({ company, title, expMin: 3 });
   assert.ok(!sameJob(j('신세계I&C', '정보보안 분야 인재모집(보안진단)'), j('신세계I&C', '정보보안 분야 인재모집')));
@@ -159,22 +147,21 @@ t('kakao careers parse + inline detail', () => {
   assert.ok(d.duties.some((x) => x.includes('ISMS-P')));
   assert.ok(d.requirements[0].includes('3년'));
 });
-t('greenhouse parse with affiliate', () => {
+t('greenhouse parse', () => {
   const items = greenhouse.parse({ jobs: [
-    { id: 6960856003, title: '보안 엔지니어 (클라우드 보안) (Security Engineer)', absolute_url: 'https://toss.im/career/job-detail?gh_jid=6960856003', location: { name: 'Seoul' }, content: '&lt;p&gt;토스뱅크 소속&lt;/p&gt;&lt;h3&gt;합류하면 함께할 업무예요&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;AWS 보안 설계&lt;/li&gt;&lt;/ul&gt;' },
+    { id: 6960856003, title: '보안 엔지니어 (클라우드 보안) (Security Engineer)', absolute_url: 'https://www.coupang.jobs/6960856003', location: { name: 'Seoul' }, content: '&lt;h3&gt;합류하면 함께할 업무예요&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;AWS 보안 설계&lt;/li&gt;&lt;/ul&gt;' },
     { id: 2, title: 'Product Owner', content: '' },
-  ] }, { company: '비바리퍼블리카(토스)', group: '토스' });
+  ] }, { company: '쿠팡', group: '쿠팡' });
   assert.equal(items.length, 1);
-  assert.equal(items[0].company, '토스뱅크(토스)');
   const c = classify(items[0], NOW);
   assert.ok(c.domains.includes('cloud'));
-  assert.ok(c.companyTypes.includes('금융'));
+  assert.ok(c.companyTypes.includes('대기업'));
+  assert.match(c.detailText, /AWS 보안 설계/);
 });
 t('big-corp combined posting relevance', () => {
   assert.ok(isRelevant({ title: '2026년 IT부문 경력사원 수시채용', company: '(주)신한은행', sectors: '정보보안, 클라우드' }));
   assert.ok(!isRelevant({ title: '2026년 IT부문 경력사원 수시채용', company: '(주)오늘의집', sectors: '정보보안' }));
 });
-console.log(`\n${n}개 테스트 통과(기업 채용 포함)`);
 
 import * as sk from '../scraper/sources/sk.js';
 import * as toss from '../scraper/sources/toss.js';
@@ -200,64 +187,119 @@ t('Toss next-data parse', () => {
   assert.ok(c.companyTypes.includes('금융') && c.domains.includes('cloud'));
 });
 
-// ── 수집 실행 판단 (api/refresh.js, scraper/due.js)
-const T0 = Date.parse('2026-12-16T03:00:00Z');
-const run = (min, o = {}) => ({ event: 'workflow_dispatch', status: 'completed', display_title: '자동 수집', created_at: new Date(T0 - min * 60e3).toISOString(), ...o });
-t('자동 실행: 45분 안이면 건너뛰고, 지났으면 실행', () => {
-  assert.equal(decide([run(20)], { auto: true, now: T0 }).run, false);
-  assert.equal(decide([run(44)], { auto: true, now: T0 }).run, false);
-  assert.equal(decide([run(46)], { auto: true, now: T0 }).run, true);
-  assert.equal(decide([], { auto: true, now: T0 }).run, true);
-  assert.equal(decide([run(70, { status: 'in_progress' })], { auto: true, now: T0 }).running, true);
-  assert.equal(decide([run(5, { event: 'schedule' }), run(60)], { auto: true, now: T0 }).run, true);
+// ── 수집 실행 판단 (api/refresh.js)
+const T0 = Date.parse('2026-12-16T03:30:00Z'); // 한국 시간 12:30
+const run = (min, o = {}) => ({ event: 'workflow_dispatch', status: 'completed', conclusion: 'success', display_title: '자동 수집', created_at: new Date(T0 - min * 60e3).toISOString(), ...o });
+const auto = (runs, now = T0) => decide(runs, { auto: true, now });
+t('자동 실행: 시각이 바뀌면 실행, 같은 시각에는 한 번만', () => {
+  assert.equal(auto([]).run, true);
+  assert.equal(auto([run(29)]).run, false); // 12:01 에 이미 수집
+  assert.equal(auto([run(31)]).run, true); // 마지막이 11:59
+  assert.equal(auto([run(25, { conclusion: 'cancelled' })]).run, false); // 취소한 건 그 시각에 다시 하지 않음
+  assert.equal(auto([run(40, { status: 'in_progress', conclusion: null })]).running, true);
 });
-t('하루 72번 불러도 수집은 32번 이하', () => {
+t('실패한 자동 실행은 15분 뒤 한 번만 더', () => {
+  const bad = { conclusion: 'failure' };
+  assert.equal(auto([run(10, bad)]).run, false);
+  assert.equal(auto([run(16, bad), run(80)]).run, true);
+  assert.equal(auto([run(16, bad), run(29, bad)]).run, false);
+});
+t('45분부터는 정시를 기다림', () => {
+  assert.equal(waitsForHour(Date.parse('2026-12-16T03:45:10Z')), true);
+  assert.equal(waitsForHour(Date.parse('2026-12-16T04:00:01Z')), false);
+});
+t('5분마다 불러도 하루 24번만, 모두 정각에 시작', () => {
   const runs = [];
-  for (let m = 5; m < 24 * 60; m += 20) {
-    const now = T0 + m * 60e3;
-    if (decide(runs, { auto: true, now }).run) runs.push({ event: 'workflow_dispatch', status: 'completed', created_at: new Date(now).toISOString() });
+  for (let m = 0; m < 24 * 60; m += 5) {
+    const now = Date.parse('2026-12-16T00:00:01Z') + m * 60e3;
+    if (!waitsForHour(now) && auto(runs, now).run) runs.push(run(0, { created_at: new Date(now).toISOString() }));
   }
-  assert.ok(runs.length >= 22 && runs.length <= 32, `${runs.length}번`);
+  assert.equal(runs.length, 24);
+  assert.ok(runs.every((r) => new Date(r.created_at).getUTCMinutes() === 0));
 });
 t('수동 실행: 10분 쿨다운과 하루 한도', () => {
-  assert.equal(decide([run(4)], { auto: false, now: T0 }).run, false);
-  assert.equal(decide([run(12)], { auto: false, now: T0 }).run, true);
+  const manual = (runs) => decide(runs, { auto: false, now: T0 }).run;
+  assert.equal(manual([run(4)]), false);
+  assert.equal(manual([run(12)]), true);
   const many = Array.from({ length: MANUAL_DAILY_MAX }, (_, i) => run(15 + i * 12, { display_title: '수동 수집' }));
-  assert.equal(decide(many, { auto: false, now: T0 }).run, false);
-  assert.equal(decide(many, { auto: true, now: T0 + 60 * 60e3 }).run, true);
-});
-t('due.js: 자동 실행도 1시간 간격을 지킴', () => {
-  const due = (env) => execFileSync('node', ['scraper/due.js'], { env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: 'workflow_dispatch', ...env } }).toString();
-  assert.match(due({ AUTO: 'true', INTERVAL_MIN: '99999999' }), /건너뜀/);
-  const last = (Date.now() - new Date(JSON.parse(fs.readFileSync('public/data/jobs.json', 'utf8')).generatedAt)) / 60e3;
-  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 30) }), /→ 수집/);
-  assert.match(due({ AUTO: 'true', INTERVAL_MIN: String(last + 40) }), /건너뜀/);
-  assert.match(due({ AUTO: 'false', INTERVAL_MIN: '99999999' }), /수동 실행/);
+  assert.equal(manual(many), false);
+  assert.equal(auto(many, T0 + 60 * 60e3).run, true);
 });
 {
-  // GitHub 조회가 실패하면 자동 실행을 하지 않아야 해요 (예전에는 이때 그대로 수집해서 하루 70번 넘게 돌았음)
-  const keep = { fetch: globalThis.fetch, t: process.env.GH_TOKEN, r: process.env.GH_REPO };
-  Object.assign(process.env, { GH_TOKEN: 'x', GH_REPO: 'a/crimson-radar' });
-  const call = async (handler, method, query) => {
-    const posts = [];
-    globalThis.fetch = async (u, i = {}) => { if (i.method === 'POST') posts.push([u, i.body]); return handler(u, i); };
+  // 가짜 GitHub 로 API 전체를 확인해요. state: 워크플로 켜짐/꺼짐, runs: 실행 목록
+  const keep = { fetch: globalThis.fetch, now: Date.now, env: { ...process.env } };
+  Object.assign(process.env, { GH_TOKEN: 'x', GH_REPO: 'a/crimson-radar', CONTROL_PIN: 'correct-horse' });
+  const call = async (handler, req, { at = T0, state = {}, runs = {}, fail } = {}) => {
+    const sent = [];
+    Date.now = () => at;
+    globalThis.fetch = async (u, i = {}) => {
+      const wf = (u.match(/(\w+)\.yml/) || [])[1];
+      const J = (o, status = 200) => new Response(status === 204 ? null : JSON.stringify(o), { status });
+      if (fail?.(u)) return J({}, fail(u));
+      if (i.method && i.method !== 'GET') { sent.push(`${i.method} ${u.split('/actions/')[1]}${i.body ? ' ' + i.body : ''}`); return J(null, 204); }
+      if (/\/runs\?/.test(u)) return J({ workflow_runs: runs[wf] || [] });
+      if (/\.yml$/.test(u)) return J({ state: state[wf] || 'active' });
+      return J({ jobs: [] });
+    };
     let out;
-    const res = { setHeader() {}, status(c) { return { json: (j) => (out = { code: c, ...j }) }; } };
-    await refresh({ method, query }, res);
-    return { out, posts };
+    const res = { setHeader() {}, status: (code) => ({ json: (j) => (out = { code, ...j }), end: () => (out = { code }) }) };
+    await handler({ query: {}, headers: {}, ...req }, res);
+    return { out, sent };
   };
-  const J = (o, status = 200) => new Response(status === 204 ? null : JSON.stringify(o), { status });
-  const fail = await call(() => J({}, 500), 'GET', { auto: '1' });
-  const noNews = await call((u, i) => (u.includes('briefing.yml') ? J({}, 404) : i.method === 'POST' ? J(null, 204) : J({ workflow_runs: [] })), 'GET', { auto: '1' });
-  const both = await call((u, i) => (i.method === 'POST' ? J(null, 204) : J({ workflow_runs: [] })), 'GET', { auto: '1' });
-  const manual = await call((u, i) => (i.method === 'POST' ? J(null, 204) : J({ workflow_runs: [] })), 'POST', {});
-  const get = await call(() => J({}), 'GET', {});
+  const GET = { method: 'GET', query: { auto: '1' } };
+  const pre = T0 + 20 * 60e3; // 12:50
+  const r = {
+    fail: await call(refresh, GET, { fail: () => 500 }),
+    noNews: await call(refresh, GET, { fail: (u) => u.includes('briefing.yml') && 404 }),
+    both: await call(refresh, GET),
+    manual: await call(refresh, { method: 'POST' }),
+    get: await call(refresh, { method: 'GET' }),
+    paused: await call(refresh, GET, { state: { collect: 'disabled_manually' } }),
+    clock: await call(refresh, GET, { at: pre }),
+    clockOn: await call(refresh, GET, { at: pre, runs: { clock: [run(1, { status: 'in_progress' })] } }),
+    clockOff: await call(refresh, GET, { at: pre, state: { collect: 'disabled_manually', briefing: 'disabled_manually' } }),
+    status: await call(status, { method: 'GET' }, { state: { collect: 'disabled_manually' }, runs: { collect: [run(3, { conclusion: 'cancelled' })] } }),
+  };
+  const ctl = (body, o) => call(control, { method: 'POST', body: { site: 'news', pin: 'correct-horse', ...body } }, o);
+  const c = {
+    get: await call(control, { method: 'GET', query: { site: 'news' } }, { state: { briefing: 'disabled_manually' } }),
+    wrong: await ctl({ action: 'pause', pin: 'nope' }),
+    noPin: await ctl({ action: 'pause', pin: undefined }),
+    badSite: await ctl({ action: 'pause', site: '../x' }),
+    badAct: await ctl({ action: 'delete' }),
+    pause: await ctl({ action: 'pause' }),
+    resume: await ctl({ action: 'resume', site: 'jobs' }),
+    cancel: await ctl({ action: 'cancel' }, { runs: { briefing: [run(1, { id: 7, status: 'in_progress' }), run(70, { id: 6 })] } }),
+    idle: await ctl({ action: 'cancel' }),
+  };
+  process.env.CONTROL_PIN = 'short';
+  c.unset = await ctl({ action: 'pause', pin: 'short' });
   globalThis.fetch = keep.fetch;
-  for (const [k, v] of [['GH_TOKEN', keep.t], ['GH_REPO', keep.r]]) v === undefined ? delete process.env[k] : (process.env[k] = v);
-  t('GitHub 조회 실패 시 자동 실행 안 함', () => { assert.equal(fail.posts.length, 0); assert.equal(fail.out.code, 502); });
-  t('뉴스 저장소 권한이 없어도 채용 수집은 실행', () => { assert.equal(noNews.out.news, 'error-404'); assert.equal(noNews.out.queued, true); assert.equal(noNews.posts.length, 1); });
-  t('예약 호출 한 번으로 두 저장소를 깨움', () => { assert.equal(both.posts.length, 2); assert.ok(both.posts.every((p) => JSON.parse(p[1]).inputs.auto === 'true')); });
-  t('버튼은 채용 수집만, GET 단독은 거절', () => { assert.equal(manual.posts.length, 1); assert.equal(JSON.parse(manual.posts[0][1]).inputs.auto, 'false'); assert.equal(get.out.code, 405); });
+  Date.now = keep.now;
+  process.env = keep.env;
+  t('GitHub 조회 실패 시 자동 실행 안 함', () => { assert.equal(r.fail.sent.length, 0); assert.equal(r.fail.out.code, 502); });
+  t('뉴스 저장소 권한이 없어도 채용 수집은 실행', () => { assert.equal(r.noNews.out.news, 'error-404'); assert.equal(r.noNews.out.queued, true); assert.equal(r.noNews.sent.length, 1); });
+  t('한 번 부르면 두 저장소를 깨움', () => { assert.equal(r.both.sent.length, 2); assert.ok(r.both.sent.every((x) => x.includes('"auto":"true"'))); });
+  t('버튼은 채용 수집만, GET 단독은 거절', () => { assert.equal(r.manual.sent.length, 1); assert.ok(r.manual.sent[0].includes('"auto":"false"')); assert.equal(r.get.out.code, 405); });
+  t('중지한 사이트만 건너뜀', () => { assert.equal(r.paused.out.paused, true); assert.equal(r.paused.out.news, 'started'); assert.equal(r.paused.sent.length, 1); });
+  t('정시 전에는 대기 작업만 한 번 시작', () => {
+    assert.equal(r.clock.out.clock, 'started');
+    assert.match(r.clock.sent.join(), /^POST workflows\/clock\.yml/);
+    assert.equal(r.clockOn.out.clock, 'waiting');
+    assert.equal(r.clockOff.out.clock, 'paused');
+    assert.equal(r.clockOn.sent.length + r.clockOff.sent.length, 0);
+  });
+  t('상태: 중지 여부와 마지막 결과', () => { assert.equal(r.status.out.paused, true); assert.equal(r.status.out.running, false); assert.equal(r.status.out.lastConclusion, 'cancelled'); });
+  t('수집 관리: 비밀번호가 맞아야만 바뀜', () => {
+    assert.deepEqual([c.get.out.paused, c.get.out.configured], [true, true]);
+    for (const [k, code] of [['wrong', 403], ['noPin', 403], ['badSite', 400], ['badAct', 400], ['unset', 503]]) { assert.equal(c[k].out.code, code, k); assert.equal(c[k].sent.length, 0, k); }
+  });
+  t('수집 관리: 중지·재개·취소', () => {
+    assert.deepEqual(c.pause.sent, ['PUT workflows/briefing.yml/disable']);
+    assert.deepEqual(c.resume.sent, ['PUT workflows/collect.yml/enable']);
+    assert.deepEqual(c.cancel.sent, ['POST runs/7/cancel']);
+    assert.equal(c.idle.sent.length, 0);
+  });
 }
 {
   const keep = globalThis.fetch;
@@ -279,13 +321,6 @@ t('due.js: 자동 실행도 1시간 간격을 지킴', () => {
   });
 }
 
-t('실패한 자동 실행은 15분 뒤 한 번 더, 연속 실패면 45분', () => {
-  const bad = { conclusion: 'failure' };
-  assert.equal(decide([run(10, bad), run(80)], { auto: true, now: T0 }).run, false);
-  assert.equal(decide([run(16, bad), run(80)], { auto: true, now: T0 }).run, true);
-  assert.equal(decide([run(16, bad), run(40, bad)], { auto: true, now: T0 }).run, false);
-  assert.equal(decide([run(46, bad), run(70, bad)], { auto: true, now: T0 }).run, true);
-});
 {
   const down = Object.assign(new Error('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
   let tried = 0;
@@ -334,7 +369,7 @@ t('이번에 안 보인 공고는 72시간 유지, 접속 실패 중에는 계�
   const only = buildJobs(keepUnseen('jobkorea', [], second, { now: later }), second, later);
   assert.equal(only[0].id, 'jobkorea:22222222');
 });
-t("'23시 마감'은 오늘 마감", () => { assert.equal(dl('23시 마감', new Date('2026-12-16T03:00:00Z')).deadline, '2026-12-16'); });
+t("'23시 마감'은 오늘 마감", () => { assert.equal(parseDeadline('23시 마감', new Date('2026-12-16T03:00:00Z')).deadline, '2026-12-16'); });
 t('기사처럼 쓴 본문에서 업무·자격·우대 뽑기', () => {
   const body = '가나다 주식회사가 클라우드 보안 담당자 채용을 진행한다. 주요 업무는 방화벽과 권한 관리, 클라우드 보안 정책 운영, 신규 서비스 보안성 검토 등이다. 지원 자격은 정보보안 관련 경력 5년 이상이며 AWS 환경 운영 경험이 필요하다. 정보보안기사 등 관련 자격증을 가진 지원자는 우대한다. 지원서 접수는 12월 31일까지 홈페이지에서 진행된다.';
   const s = extractProse(body);
@@ -352,4 +387,4 @@ t('건물 경비·안내 공고는 빼고 정보보안 공고는 남김', () => 
   assert.equal(r('정보보안 직원 모집'), true);
   assert.equal(r('클라우드 보안 엔지니어'), true);
 });
-console.log(`\n${n}개 테스트 통과(SK·토스 포함)`);
+console.log(`\n${n}개 테스트 통과`);

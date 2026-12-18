@@ -8,4 +8,5 @@ paths: ["scraper/**/*.js", "scripts/probes/**", ".github/workflows/*.yml", "api/
 - 기업 공식 사이트(`inhouse`)는 오류 없이 0건이면 정상.
 - 파서를 바꾸면 `test/run-tests.js`에 케이스를 추가하고 `npm test`.
 - 요청 간격 `REQUEST_DELAY_MS`(1.5초)를 줄이지 않는다.
-- 예약 수집은 Vercel 예약 72개 + 45분 판단(`scraper/due.js`, `api/refresh.js`). GitHub 예약 실행에 기대지 않는다.
+- 자동 수집은 매 정시: Vercel 예약(45분) → `clock.yml`이 정각까지 대기 → `api/refresh.js`(시각마다 한 번, 실패 시 15분 뒤 한 번 더). GitHub 예약 실행에 기대지 않는다.
+- 중지·재개·취소는 `api/control.js`(워크플로 끄고 켜기, 비밀번호 `CONTROL_PIN`). 뉴스 사이트도 같은 API를 쓴다.

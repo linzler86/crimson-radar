@@ -316,5 +316,19 @@
       "path": "/api/refresh?auto=1",
       "schedule": "45 23 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "before-hour": {
+      "schedule": "45 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/refresh?auto=1",
+      "requestMethod": "GET"
+    },
+    "backup": {
+      "schedule": "25 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/refresh?auto=1",
+      "requestMethod": "GET"
+    }
+  }
 }

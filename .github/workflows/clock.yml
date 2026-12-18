@@ -1,0 +1,26 @@
+# 정시 시계: 무료 예약은 시각이 최대 15분 어긋나서, 조금 일찍 불려 온 뒤 정시까지 기다렸다가 두 사이트 수집을 시작해요.
+# api/refresh.js 가 매시 45~60분 사이에 실행해요.
+name: clock
+run-name: 정시 대기
+
+on: workflow_dispatch
+
+permissions: {}
+
+concurrency:
+  group: clock
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 정시까지 대기
+        run: |
+          left=$(( 3600 - $(date +%s) % 3600 ))
+          # 이미 정시가 지났으면(남은 시간이 길면) 기다리지 않고 바로 시작
+          if [ "$left" -le 1000 ]; then sleep $(( left + 1 )); fi
+          TZ=Asia/Seoul date '+%H:%M:%S'
+
+      - name: 두 사이트 수집 시작
+        run: curl -sS --fail-with-body --retry 3 --retry-all-errors --retry-delay 5 --max-time 60 -X POST 'https://crimson-radar-mu.vercel.app/api/refresh?auto=1'

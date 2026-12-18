@@ -47,7 +47,7 @@
 | SK | `/Recruit?SearchText=보안` |
 | 삼성 | `/hr/?strTxt=보안` |
 | 카카오뱅크 | `/jobs?recruitClassNames=Security` (보안 직군) |
-| 사람인·잡코리아·인크루트·원티드 | 키워드 검색 |
+| 사람인·잡코리아·인크루트 | 키워드 검색 |
 | 리멤버 | `/job/postings?search={"keywords":["정보보안"],...}` (JSON) |
 | 잡플래닛 | `/search/job?query=정보보안` |
 | 캐치 | `/Search/SearchList?Keyword=정보보안` |

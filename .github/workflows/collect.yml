@@ -1,13 +1,11 @@
 name: collect-jobs
-run-name: ${{ github.event_name == 'schedule' && '예약 확인' || inputs.auto && '자동 수집' || '수동 수집' }}
+run-name: ${{ inputs.auto && '자동 수집' || '수동 수집' }}
 
 on:
-  schedule:
-    - cron: '17,47 * * * *'  # 예비. 실제로는 거의 돌지 않아서 Vercel 예약(api/refresh.js)이 주로 실행해요
-  workflow_dispatch:         # api/refresh.js 가 실행해요 (Vercel 예약 = auto, '지금 업데이트' 버튼 = 수동)
+  workflow_dispatch:   # api/refresh.js 가 실행해요 (매 정시 = auto, '지금 업데이트' 버튼 = 수동)
     inputs:
       auto:
-        description: 자동 실행(마지막 수집 뒤 1시간이 안 됐으면 건너뜀)
+        description: 자동 실행 표시 (실행 이름에만 쓰임)
         type: boolean
         default: false
 
@@ -27,32 +25,22 @@ jobs:
       - name: 저장소 받기
         uses: actions/checkout@v6
 
-      - name: 수집 시간 확인
-        id: due
-        env:
-          AUTO: ${{ inputs.auto }}
-        run: node scraper/due.js
-
       - name: Node 준비
         uses: actions/setup-node@v6
-        if: steps.due.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
 
       - name: 패키지 설치
-        if: steps.due.outputs.run == 'true'
         run: npm ci
 
       - name: Playwright 브라우저 캐시
-        if: steps.due.outputs.run == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Chromium 설치 (상세 페이지 읽기용)
-        if: steps.due.outputs.run == 'true'
         # 시스템 패키지는 브라우저가 실제로 안 뜰 때만 설치해요. (패키지 서버가 막혀 수집 전체가 실패한 적이 있음)
         # 여기서 실패해도 목록 수집은 계속하고, 화면을 그려야 하는 공고의 상세 요약만 다음으로 미뤄요.
         continue-on-error: true
@@ -62,13 +50,11 @@ jobs:
           check || { npx playwright install-deps chromium; check; }
 
       - name: 수집
-        if: steps.due.outputs.run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run collect
 
       - name: 결과 저장
-        if: steps.due.outputs.run == 'true'
         run: |
           git config user.name "crimson-radar-bot"
           git config user.email "actions@users.noreply.github.com"

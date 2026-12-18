@@ -66,8 +66,8 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-di
 const isNew = (j) => j.firstSeen && Date.now() - new Date(j.firstSeen) < 24 * 3600e3;
 const ROLE = { diag: '진단', manager: '담당자', other: '기타 보안' };
 const DOM = { cloud: '클라우드', infra: '인프라', web: '웹/앱' };
-const SRC = { saramin: '사람인', jobkorea: '잡코리아', wanted: '원티드', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용', toss: '토스 채용', sk: 'SK 채용', lg: 'LG 채용', jobflex: '금융사 채용' };
-const INHOUSE = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'lg', 'jobflex'];
+const SRC = { saramin: '사람인', jobkorea: '잡코리아', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용', toss: '토스 채용', sk: 'SK 채용', jobflex: '금융사 채용' };
+const INHOUSE = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'jobflex'];
 let toastT;
 function toast(msg, ms = 2600) {
   const t = document.getElementById('toast');
@@ -118,7 +118,6 @@ const EXP_BUCKETS = {
 const CORPS = ['대기업', '금융', '증권', '보험', '보안전문', 'IT·클라우드', '공공', '헤드헌팅'];
 
 function expMatch(j, b) {
-  if (b === 'all') return true;
   if (b === 'mine') return j.fit.parts.exp >= 18;
   if (b === 'any') return j.expAny || (j.expMin === 0 && !j.newOnly) || j.newOnly;
   const [lo, hi] = b === '10+' ? [10, 99] : b.split('-').map(Number);
@@ -197,14 +196,14 @@ function go(next, { replace = false } = {}) {
 }
 function readUrl() {
   const p = new URLSearchParams(location.search);
-  state.tab = p.get('tab') || 'jobs';
+  state.tab = Object.hasOwn(VIEWS, p.get('tab')) ? p.get('tab') : 'jobs'; // 모르는 탭 이름이면 첫 화면
   state.job = p.get('job');
   for (const k of MULTI) state.f[k] = (p.get(k) || '').split(',').filter((x) => x && x !== 'all');
   state.f.sort = p.get('sort') || 'fit';
   state.f.q = p.get('q') || '';
 }
 let listScroll = 0;
-window.addEventListener('popstate', (e) => {
+window.addEventListener('popstate', () => {
   readUrl();
   render();
   if (!state.job && state.tab === 'jobs') requestAnimationFrame(() => window.scrollTo(0, listScroll));
@@ -247,7 +246,6 @@ function corpBadges(j, max = 2) {
 }
 const srcCount = (j) => new Set((j.links || []).map((l) => l.source)).size || 1;
 function jobCard(j, i) {
-  const n = dday(j.deadline);
   const isSaved = !!saved[j.id];
   const top = j.fit.reasons.slice(0, 3);
   return `<article class="card job ${urgency(j) === 'urgent' ? 'is-urgent' : ''}" data-open="${esc(j.id)}">
@@ -284,8 +282,6 @@ function viewJobs() {
     .sort((a, b) => (urgency(a) === 'urgent' ? 0 : 1) - (urgency(b) === 'urgent' ? 0 : 1) || b.fit.score - a.fit.score);
   const urgentN = soonList.filter((j) => dday(j.deadline) <= 3).length;
   const strong = count((j) => j.fit.score >= 80);
-  // 마지막 수집(자동·수동) 뒤 60분이 다음 자동 수집 (10분 간격으로 확인해서 최대 10분 늦을 수 있어요)
-  const mins = Math.round((new Date(d.generatedAt).getTime() + 60 * 60e3 - Date.now()) / 60000);
   const roleBase = filtered({ ignore: 'role' });
   const roleN = (r) => roleBase.filter((j) => r === 'all' || j.role === r).length;
   const f = state.f;
@@ -297,7 +293,7 @@ function viewJobs() {
 
   return `
   <section class="card hero">
-    <div class="hero-top"><span><i class="dot"></i>${fmtTime(d.generatedAt)} 수집 · ${ago(d.generatedAt)}</span><span>${live.running ? `수집 중 ${live.percent}%` : mins > 0 ? `다음 자동 수집 약 ${mins}분 후` : '곧 자동 수집'}</span></div>
+    <div class="hero-top"><span><i class="dot"></i>${fmtTime(d.generatedAt)} 수집 · ${ago(d.generatedAt)}</span><span>${esc(autoText())}</span></div>
     <h1>공고 ${all.length}건 중 <em>나에게 잘 맞는 공고 ${strong}건</em>${fresh && fresh < all.length ? `, 새 공고 ${fresh}건` : ''}</h1>
     <div class="stats">
       <button class="stat ${f.quick.includes('cloud') ? 'on' : ''}" data-quick="cloud" aria-pressed="${f.quick.includes('cloud')}"><small>클라우드 진단</small><b class="p">${count(QUICK.cloud)}</b></button>
@@ -320,6 +316,7 @@ function viewJobs() {
     const bad = d.sources.filter((s) => !s.ok);
     return bad.length ? `<button class="card warnbar" data-goto="status">⚠ 이번 수집에서 ${bad.length}곳 실패: ${esc(bad.map((s) => s.name).join(', '))} <span>자세히 ›</span></button>` : '';
   })()}
+  ${live.paused ? '<button class="card warnbar" data-ctl>⏸ 자동 수집이 중지돼 있어요 <span>다시 켜기 ›</span></button>' : ''}
   ${!profile.start ? `<button class="card setup" data-tab="profile"><b>내 프로필을 설정하면 적합도 순위가 정확해져요</b><span>입사일, 현 직장, 역량을 입력하거나 다른 기기에서 복사한 프로필 코드를 붙여넣으세요 ›</span></button>` : ''}
   <label class="search"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
     <input id="q" type="search" placeholder="회사, 직무, 기술(AWS, ISMS…) 검색" value="${esc(f.q)}" enterkeyhint="search" /></label>
@@ -424,7 +421,7 @@ function viewDetail(j) {
 
     <section class="card dsec"><h2><i></i>이 공고가 올라온 곳 ${j.links?.length > 1 ? `<span class="tag">${j.links.length}곳 · 하나로 합침</span>` : ''}</h2>
       <div class="links">${(j.links || [{ source: j.source, url: j.url }]).map((l) => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(SRC[l.source] || l.source)} ↗</a>`).join('')}</div>
-      ${j.links?.length > 1 ? `<p class="note" style="margin:10px 0 0">사람인·잡코리아·원티드 등에 같은 회사의 같은 포지션이 따로 올라와 있어서 하나로 정리했어요. 어느 링크로 지원해도 같은 공고예요.</p>` : ''}
+      ${j.links?.length > 1 ? `<p class="note" style="margin:10px 0 0">사람인·잡코리아 등에 같은 회사의 같은 포지션이 따로 올라와 있어서 하나로 정리했어요. 어느 링크로 지원해도 같은 공고예요.</p>` : ''}
     </section>
     </div></div>
   </div>
@@ -439,8 +436,7 @@ function viewDetail(j) {
 // filtered: 보안 공고만 걸러진 주소 / 아니면 채용 홈(사이트에서 '보안' 검색 필요)
 const siteLinks = (links) => {
   const ls = (links || []).filter((l) => l.url);
-  const html = ls.map((l) => `<a class="golink ${l.filtered ? 'is-sec' : ''}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc((l.label || '').replace(/\s*채용$/, ''))} ${l.filtered ? '보안 공고' : '채용 홈'} ↗</a>`).join('');
-  return html;
+  return ls.map((l) => `<a class="golink ${l.filtered ? 'is-sec' : ''}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc((l.label || '').replace(/\s*채용$/, ''))} ${l.filtered ? '보안 공고' : '채용 홈'} ↗</a>`).join('');
 };
 function naLine(u) {
   const links = u.links || (u.url ? [{ label: '공고 보기', url: u.url }] : []);
@@ -476,7 +472,6 @@ function viewCalendar() {
   for (let d = 1; d <= days; d++) {
     const ds = `${c.ym}-${String(d).padStart(2, '0')}`;
     const list = (byDay.get(ds) || []).sort((a, b) => b.fit.score - a.fit.score);
-    const best = list[0]?.fit.tier;
     const n = dday(ds);
     const cls = ['cd', ds === today ? 'today' : '', ds === c.sel ? 'sel' : '', n !== null && n < 0 ? 'past' : '', list.length ? 'has' : '', n !== null && n >= 0 && n <= 3 && list.length ? 'urgent' : ''].join(' ');
     cells.push(`<button class="${cls}" data-day="${ds}"><span class="dn">${d}</span>${list.length ? `<span class="dots">${list.slice(0, 3).map((j) => `<i class="t-${j.fit.tier}"></i>`).join('')}</span><span class="cn">${list.length}</span>` : ''}</button>`);
@@ -569,7 +564,8 @@ function viewProfile() {
     <h2>수집 상태</h2>
     <div class="src-status">
       <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${Math.round((d.tookMs || 0) / 60000)}분 걸림</span>
-      <span>자동 수집: 마지막 수집 1시간 뒤 (수동으로 수집하면 그때부터 다시 1시간)</span>
+      <span>자동 수집: ${live.paused ? '<b>중지됨</b>' : '매 정시'}</span>
+      <button class="chip" data-ctl style="align-self:flex-start">수집 중지·재개</button>
       ${live.tokenError ? `<span class="bad">⚠ ${esc(live.message)}</span>` : ''}
       <b class="st-h">채용 플랫폼</b>
       ${d.sources.filter((s) => !s.inhouse).map(srcLine).join('')}
@@ -582,6 +578,8 @@ function viewProfile() {
     </div>
   </section>`;
 }
+
+const VIEWS = { jobs: viewJobs, calendar: viewCalendar, saved: viewSaved, applied: viewApplied, profile: viewProfile };
 
 // ── 렌더 ───────────────────────────────────────────
 function render() {
@@ -607,7 +605,7 @@ function render() {
     return;
   }
   document.title = 'CRIMSON RADAR · 보안 진단 채용 레이더';
-  $app.innerHTML = { jobs: viewJobs, calendar: viewCalendar, saved: viewSaved, applied: viewApplied, profile: viewProfile }[state.tab]();
+  $app.innerHTML = VIEWS[state.tab]();
 }
 
 // ── 이벤트 ─────────────────────────────────────────
@@ -744,6 +742,7 @@ document.addEventListener('click', (e) => {
     return render();
   }
   if (ds.themeSet) return setTheme(ds.themeSet);
+  if ('ctl' in ds) return openControl();
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'q') {
@@ -781,13 +780,10 @@ document.addEventListener('change', (e) => {
     render();
   }
 });
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => go({ tab: b.dataset.tab, job: null })));
 
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
-  store.set('cr.theme', t);
   try { localStorage.setItem('cr.theme', t); } catch {}
-  document.querySelector('meta[name=theme-color]').content = '#1A0C0F';
   render();
 }
 document.getElementById('btnTheme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
@@ -795,11 +791,17 @@ document.getElementById('btnTheme').addEventListener('click', () => setTheme(doc
 // ── 수집 상태 · 진행률 · 지금 업데이트 ─────────────────
 const $ref = document.getElementById('btnRefresh');
 const $pbar = document.getElementById('pbar');
-const live = { running: false, percent: 0, text: '', tokenError: false, message: '' };
+const live = { running: false, paused: false, percent: 0, text: '', tokenError: false, message: '' };
 let pollTimer = null;
 let wasRunning = false;
 let autoKicked = false;
 
+// 첫 화면 오른쪽 위 안내: 수집 중 / 중지됨 / 다음 정시
+function autoText() {
+  if (live.running) return `수집 중 ${live.percent}%`;
+  if (live.paused) return '자동 수집 중지됨';
+  return `다음 자동 수집 ${fmtTime(Math.ceil((Date.now() + 1) / 3600e3) * 3600e3)}`;
+}
 function paintProgress() {
   $ref.classList.toggle('spin', live.running);
   $pbar.hidden = !live.running;
@@ -809,7 +811,7 @@ function paintProgress() {
     document.getElementById('pbarFill').style.width = `${Math.max(3, live.percent)}%`;
   }
   const hero = document.querySelector('.hero-top span:last-child');
-  if (hero && live.running) hero.textContent = `수집 중 ${live.percent}%`;
+  if (hero) hero.textContent = autoText();
 }
 
 // 수집이 끝나면 새 데이터가 사이트에 배포될 때까지 기다렸다가 반영해요 (보통 1~2분)
@@ -839,6 +841,10 @@ async function pollStatus() {
     const st = await fetch('api/status', { cache: 'no-store' }).then((r) => r.json());
     live.tokenError = !!st.tokenError;
     live.message = st.message || '';
+    if (st.ok && live.paused !== st.paused) {
+      live.paused = st.paused;
+      if (!state.job && state.data) render();
+    }
     if (st.running) {
       live.running = true;
       live.percent = st.percent ?? 0;
@@ -847,12 +853,11 @@ async function pollStatus() {
       next = 4000;
     } else {
       live.running = false;
-      if (st.checking) next = 8000;
-      if (wasRunning) {
+      if (wasRunning && st.ok) {
         wasRunning = false;
-        paintProgress();
-        waitForNewData(state.data?.generatedAt);
-      } else if (!autoKicked && state.data && Date.now() - new Date(state.data.generatedAt) > 75 * 60e3 && st.configured && !st.tokenError) {
+        if (st.lastConclusion === 'success') waitForNewData(state.data?.generatedAt);
+        else toast(st.lastConclusion === 'cancelled' ? '수집을 취소했어요. 지금 있는 공고는 그대로예요' : '이번 수집은 실패했어요. 지금 있는 공고는 그대로예요', 3500);
+      } else if (!autoKicked && !live.paused && state.data && Date.now() - new Date(state.data.generatedAt) > 75 * 60e3 && st.configured && !st.tokenError) {
         // 자동 수집이 밀렸으면(75분 이상) 방문한 김에 한 번 수집을 요청해요
         autoKicked = true;
         fetch('api/refresh?auto=1', { method: 'POST' }).then(() => setTimeout(pollStatus, 3000)).catch(() => {});
@@ -862,6 +867,7 @@ async function pollStatus() {
     live.running = false;
   }
   paintProgress();
+  clearTimeout(pollTimer);
   if (document.visibilityState === 'visible') pollTimer = setTimeout(pollStatus, next);
 }
 
@@ -892,6 +898,43 @@ async function manualRefresh() {
   }
 }
 $ref.addEventListener('click', manualRefresh);
+
+// ── 수집 중지·재개·취소 (비밀번호는 저장하지 않고 보낼 때만 써요) ──
+const $ctl = document.getElementById('ctl');
+const $ctlMsg = document.getElementById('ctlMsg');
+const $pin = document.getElementById('ctlPin');
+async function openControl() {
+  $pin.value = '';
+  $ctlMsg.textContent = '상태를 확인하는 중이에요';
+  $ctl.showModal();
+  const st = await fetch('api/control?site=jobs').then((r) => r.json()).catch(() => null);
+  if (!st?.ok) { $ctlMsg.textContent = st?.message || '서버에 연결하지 못했어요. 잠시 뒤 다시 열어 주세요.'; return; }
+  live.paused = st.paused;
+  paintControl(st.configured ? '' : '아직 비밀번호가 없어요. Vercel 환경 변수 CONTROL_PIN에 8자 이상으로 넣으면 다음 배포부터 쓸 수 있어요.', st.running);
+}
+function paintControl(note, running = live.running) {
+  $ctlMsg.textContent = note || `자동 수집: ${live.paused ? '중지됨' : '매 정시에 켜져 있음'}${running ? ' · 지금 수집 중' : ''}`;
+  document.getElementById('ctlToggle').textContent = live.paused ? '자동 수집 다시 켜기' : '자동 수집 중지';
+  document.getElementById('ctlToggle').dataset.act = live.paused ? 'resume' : 'pause';
+}
+$ctl.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'close') return $ctl.close();
+  if (!$pin.value) { $ctlMsg.textContent = '비밀번호를 입력해 주세요.'; return $pin.focus(); }
+  const btns = $ctl.querySelectorAll('[data-act]');
+  btns.forEach((x) => (x.disabled = true));
+  const j = await fetch('api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: 'jobs', action: b.dataset.act, pin: $pin.value }) })
+    .then((r) => r.json()).catch(() => ({ message: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' }));
+  btns.forEach((x) => (x.disabled = false));
+  if (j.ok) {
+    if ('paused' in j) live.paused = j.paused;
+    paintControl();
+    render();
+    setTimeout(pollStatus, 3000);
+  }
+  $ctlMsg.textContent = j.message;
+});
 
 // 열어 둔 채로 있으면 10분마다, 다시 화면을 켤 때마다 새 데이터와 수집 상태 확인
 setInterval(() => !live.running && load(true).then(() => !state.job && render()).catch(() => {}), 10 * 60e3);

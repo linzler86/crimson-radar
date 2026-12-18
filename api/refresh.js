@@ -1,98 +1,75 @@
 // /api/refresh → GitHub Actions 수집 워크플로를 실행해요.
-//   POST /api/refresh         '지금 업데이트' 버튼 (10분에 한 번, 24시간에 20번까지)
-//   GET·POST ?auto=1          Vercel 예약·밀린 데이터로 방문했을 때. 마지막 실행 뒤 45분이 지났을 때만 실행
-// 같은 예약으로 보안 뉴스 저장소의 수집도 깨워요(auto 일 때만, 똑같은 기준).
-// Vercel 환경 변수: GH_TOKEN (두 저장소의 Actions 읽기/쓰기), GH_REPO (예: 아이디/crimson-radar)
-//                  NEWS_REPO (선택. 없으면 같은 아이디의 security-news-briefing)
-const WORKFLOW = 'collect.yml';
-const NEWS_WORKFLOW = 'briefing.yml';
-// 예약은 시각이 들쭉날쭉해서, 45분으로 둬야 실제 간격이 1시간 안팎이 돼요 (하루 많아야 32번)
-export const AUTO_GAP_MIN = 45;
-// 직전 실행이 실패로 끝났으면 이만큼만 기다리고 한 번 더 해 봐요 (두 번 연속 실패하면 다시 45분)
-export const RETRY_AFTER_FAIL_MIN = 15;
+//   POST /api/refresh   '지금 업데이트' 버튼 (10분에 한 번, 24시간에 20번까지)
+//   ?auto=1             자동. 두 사이트를 각각 판단해서 '이번 시각(예: 14시대)에 아직 수집하지 않았으면' 실행해요.
+//
+// 매 정시에 시작하는 방법: 무료 예약은 시각이 최대 15분 어긋나요. 그래서 예약이 45분에 이 주소를 먼저 부르고(45~60분 사이 도착),
+// 짧은 대기 작업(clock.yml)이 정시까지 기다렸다가 이 주소를 다시 불러요. 25분 예약은 정시 수집이 빠졌거나 실패했을 때의 예비예요.
+import { target, ready, runsOf, isPaused, dispatch, TOKEN_MSG } from './_lib.js';
+
+const HOUR = 3600e3;
+export const CLOCK_FROM_MIN = 44; // 이 분(分)부터는 바로 수집하지 않고 다음 정시를 기다려요
+export const RETRY_AFTER_FAIL_MIN = 15; // 이번 시각의 수집이 실패했으면 이만큼 뒤에 한 번만 더 해요
 export const MANUAL_COOLDOWN_MIN = 10;
 export const MANUAL_DAILY_MAX = 20; // Vercel 무료 배포 한도(하루 100번)를 두 사이트가 나눠 써요
 
-const minutesSince = (iso, now) => (now - new Date(iso).getTime()) / 60000;
+const ageMin = (r, now) => (now - new Date(r.created_at).getTime()) / 60000;
+const active = (r) => r.status !== 'completed';
+export const waitsForHour = (now) => new Date(now).getUTCMinutes() >= CLOCK_FROM_MIN;
 
-// 최근 실행 목록만 보고 판단해요. GitHub 예약 실행은 '확인만 하고 끝나는' 경우가 많아 세지 않아요.
+// 최근 실행 목록만 보고 판단해요.
 export function decide(runs, { auto, now = Date.now() }) {
-  const mine = runs.filter((r) => r.event === 'workflow_dispatch').sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  if (mine.some((r) => r.status !== 'completed')) return { run: false, running: true, message: '이미 수집 중이에요. 진행률을 보여 드릴게요.' };
-  const age = mine[0] ? minutesSince(mine[0].created_at, now) : Infinity;
+  if (runs.some(active)) return { run: false, running: true, message: '이미 수집 중이에요. 진행률을 보여 드릴게요.' };
+  const mine = [...runs].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   if (auto) {
-    const failed = (r) => ['failure', 'timed_out'].includes(r?.conclusion);
-    const gap = failed(mine[0]) && !failed(mine[1]) ? RETRY_AFTER_FAIL_MIN : AUTO_GAP_MIN;
-    return age < gap ? { run: false, skipped: true, message: `마지막 수집 ${Math.round(age)}분 전이라 건너뛰어요` } : { run: true };
+    const thisHour = mine.filter((r) => Math.floor(new Date(r.created_at).getTime() / HOUR) === Math.floor(now / HOUR));
+    const failedOnce = thisHour.length === 1 && ['failure', 'timed_out'].includes(thisHour[0].conclusion);
+    if (!thisHour.length || (failedOnce && ageMin(thisHour[0], now) >= RETRY_AFTER_FAIL_MIN)) return { run: true };
+    return { run: false, skipped: true, message: '이번 시각에는 이미 수집했어요.' };
   }
+  const age = mine[0] ? ageMin(mine[0], now) : Infinity;
   if (age < MANUAL_COOLDOWN_MIN) return { run: false, message: `방금 수집했어요. ${Math.ceil(MANUAL_COOLDOWN_MIN - age)}분 뒤에 다시 눌러 주세요.` };
-  const manual = mine.filter((r) => /수동/.test(r.display_title || '') && minutesSince(r.created_at, now) < 24 * 60).length;
-  if (manual >= MANUAL_DAILY_MAX) return { run: false, message: '오늘은 직접 수집할 수 있는 횟수를 다 썼어요. 자동 수집은 매시간 계속돼요.' };
+  const manual = mine.filter((r) => /수동/.test(r.display_title || '') && ageMin(r, now) < 24 * 60).length;
+  if (manual >= MANUAL_DAILY_MAX) return { run: false, message: '오늘은 직접 수집할 수 있는 횟수를 다 썼어요. 자동 수집은 매 정시에 계속돼요.' };
   return { run: true };
 }
 
-function client(token, repo) {
-  return (path, init = {}) =>
-    fetch(`https://api.github.com/repos/${repo}${path}`, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'crimson-radar',
-        ...(init.headers || {}),
-      },
-    });
+// 한 사이트를 판단하고 실행해요. 상태를 못 읽으면 실행하지 않아요(모른 채 실행하면 부를 때마다 수집하게 돼요).
+async function collect(name, auto, now) {
+  const t = target(name);
+  const [paused, runs] = await Promise.all([isPaused(t), runsOf(t, auto ? 10 : 60)]);
+  if (paused) return { run: false, paused: true, message: '수집을 중지해 둔 상태예요. 내 프로필 → 수집 상태에서 다시 켤 수 있어요.' };
+  const d = decide(runs, { auto, now });
+  if (d.run) await dispatch(t, { auto: String(auto) });
+  return d;
 }
 
-const dispatch = (gh, workflow, auto) =>
-  gh(`/actions/workflows/${workflow}/dispatches`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: process.env.GH_REF || 'main', inputs: { auto: String(auto) } }),
-  });
-
-// 보안 뉴스 수집 깨우기. 실패해도 채용 공고 수집에는 영향을 주지 않고, 이유만 짧게 돌려줘요.
-async function wakeNews(token, repo) {
-  try {
-    const gh = client(token, repo);
-    const r = await gh(`/actions/workflows/${NEWS_WORKFLOW}/runs?event=workflow_dispatch&per_page=10`);
-    if (!r.ok) return `error-${r.status}`; // 403·404면 GH_TOKEN 에 뉴스 저장소 권한이 없는 것
-    const d = decide((await r.json()).workflow_runs || [], { auto: true });
-    if (!d.run) return d.running ? 'running' : 'skipped';
-    const p = await dispatch(gh, NEWS_WORKFLOW, true);
-    return p.ok ? 'started' : `error-${p.status}`;
-  } catch {
-    return 'error';
-  }
+// 정시 대기 작업 시작. 이미 기다리는 중이거나 두 사이트 모두 중지 상태면 시작하지 않아요.
+async function startClock() {
+  const clock = target('clock');
+  const [runs, ...paused] = await Promise.all([runsOf(clock, 5), ...['jobs', 'news'].map((n) => isPaused(target(n)).catch(() => false))]);
+  if (runs.some(active)) return 'waiting';
+  if (paused.every(Boolean)) return 'paused';
+  await dispatch(clock);
+  return 'started';
 }
+
+const label = (d) => (d.run ? 'started' : d.paused ? 'paused' : d.running ? 'running' : 'skipped');
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const auto = String(req.query?.auto || '') === '1';
   if (req.method !== 'POST' && !auto) return res.status(405).json({ ok: false, message: 'POST only' });
-
-  const token = process.env.GH_TOKEN;
-  const repo = process.env.GH_REPO;
-  if (!token || !repo) return res.status(500).json({ ok: false, message: '서버에 GH_TOKEN / GH_REPO 설정이 필요해요.' });
-  const gh = client(token, repo);
-  const newsRepo = process.env.NEWS_REPO || `${repo.split('/')[0]}/security-news-briefing`;
-  const extra = auto ? { news: await wakeNews(token, newsRepo) } : {};
-  const badToken = () => res.status(401).json({ ok: false, message: 'GitHub 토큰이 만료됐거나 잘못됐어요. Vercel의 GH_TOKEN을 새로 넣어 주세요.', ...extra });
-
+  if (!ready()) return res.status(500).json({ ok: false, message: '서버에 GH_TOKEN / GH_REPO 설정이 필요해요.' });
+  const now = Date.now();
+  let news;
   try {
-    const runsRes = await gh(`/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=60`);
-    if (runsRes.status === 401) return badToken();
-    // 마지막 실행 시각을 모르면 실행하지 않아요. (모른 채 실행하면 예약이 올 때마다 수집하게 돼요)
-    if (!runsRes.ok) return res.status(502).json({ ok: false, message: `GitHub 응답 ${runsRes.status}`, ...extra });
-    const d = decide((await runsRes.json()).workflow_runs || [], { auto });
-    if (!d.run) return res.status(200).json({ ok: true, queued: false, running: !!d.running, skipped: !!d.skipped, message: d.message, ...extra });
-
-    const r = await dispatch(gh, WORKFLOW, auto);
-    if (r.ok) return res.status(200).json({ ok: true, queued: true, message: '수집을 시작했어요. 진행률을 보여 드릴게요.', ...extra });
-    if (r.status === 401) return badToken();
-    return res.status(502).json({ ok: false, message: `GitHub 응답 ${r.status}`, ...extra });
-  } catch {
-    return res.status(502).json({ ok: false, message: 'GitHub에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...extra });
+    if (auto && waitsForHour(now)) return res.status(200).json({ ok: true, queued: false, clock: await startClock() });
+    // 뉴스 쪽이 실패해도(403·404면 GH_TOKEN 에 뉴스 저장소 권한이 없는 것) 채용 공고 수집은 계속해요
+    if (auto) news = await collect('news', true, now).then(label, (e) => `error-${e.status || 'network'}`);
+    const d = await collect('jobs', auto, now);
+    return res.status(200).json({ ok: true, queued: d.run, running: !!d.running, paused: !!d.paused, message: d.message || '수집을 시작했어요. 진행률을 보여 드릴게요.', ...(news && { news }) });
+  } catch (e) {
+    const bad = e.status === 401;
+    return res.status(bad ? 401 : 502).json({ ok: false, message: bad ? TOKEN_MSG : e.status ? e.message : 'GitHub에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ...(news && { news }) });
   }
 }

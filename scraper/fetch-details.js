@@ -1,5 +1,5 @@
 // 새 공고의 상세 페이지를 열어 본문 텍스트를 가져와요.
-// 사람인/인크루트는 HTML을 바로 받고, 잡코리아/원티드는 화면을 그려야 내용이 보여서 헤드리스 브라우저를 써요.
+// 사람인/인크루트는 HTML을 바로 받고, 잡코리아는 화면을 그려야 내용이 보여서 헤드리스 브라우저를 써요.
 import * as cheerio from 'cheerio';
 import iconv from 'iconv-lite';
 import { get, sleep } from './http.js';
@@ -94,13 +94,10 @@ export async function fetchDetailText(job) {
     case 'toss':
     case 'sk':
       return htmlToText(await get(job.url)).slice(0, 8000);
-    case 'lg':
     case 'jobflex':
       return renderedText(job.url);
     case 'jobkorea':
       return renderedText(job.url, { trimStart: '총 1개의 포지션', trimEnd: '로그인하고 비슷한' });
-    case 'wanted':
-      return renderedText(job.url, { trimEnd: '이 포지션을 찾고 계셨나요' });
     default:
       return '';
   }

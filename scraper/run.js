@@ -33,7 +33,7 @@ const OUT = path.join(__dirname, '..', 'public', 'data', 'jobs.json');
 const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse, toss, sk, jobflex];
 // 상세 본문을 가장 잘 주는 사이트를 대표 링크로 써요
 // (기업 채용 사이트가 있으면 그 원문이 가장 정확해서 맨 앞)
-const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'lg', 'jobflex', 'saramin', 'wanted', 'jobkorea', 'incruit'];
+const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'jobflex', 'saramin', 'jobkorea', 'incruit'];
 
 async function readPrev() {
   try {

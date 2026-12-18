@@ -160,7 +160,6 @@ export function parseDeadline(text, now = new Date()) {
     const yr = m < mo - 2 ? y + 1 : y; // 12월에 보는 1월 마감은 내년
     return { deadline: iso(yr, m, d), deadlineLabel: '' };
   }
-  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return { deadline: t.slice(0, 10), deadlineLabel: '' };
   return { deadline: null, deadlineLabel: t.slice(0, 12) };
 }
 

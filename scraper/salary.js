@@ -15,7 +15,6 @@ export const SALARY_BANDS_3Y = {
 };
 const ORDER = ['증권', '금융', '보험', '대기업', 'IT·클라우드', '공공', '보안전문', '일반'];
 
-
 function parsePosted(text) {
   if (!text) return null;
   const t = text.replace(/,/g, '');
@@ -26,17 +25,13 @@ function parsePosted(text) {
   return null;
 }
 
-export function estimateSalary(job, now = new Date()) {
+export function estimateSalary(job) {
   const posted = parsePosted(job.detail?.salaryText);
   const type = ORDER.find((t) => job.companyTypes?.includes(t)) || '일반';
-  const [lo, hi] = SALARY_BANDS_3Y[type];
-  // 3년차 기준 범위만 저장하고, 내 연차 보정은 사이트(브라우저)에서 해요.
-  const k = 1;
-  const round = (v) => Math.round(v / 100) * 100;
   return {
     postedText: job.detail?.salaryText || '',
     posted,
-    estimate: [round(lo * k), round(hi * k)],
+    estimate: SALARY_BANDS_3Y[type], // 3년차 기준. 내 연차 보정은 사이트(브라우저)에서 해요
     basis: type,
     companyAvg: job.detail?.companyAvgSalary || null,
   };

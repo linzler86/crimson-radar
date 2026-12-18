@@ -1,6 +1,6 @@
 # CRIMSON RADAR · 보안 진단 채용 레이더
 
-클라우드(1순위)·인프라/웹(2순위) 보안 진단, 보안 담당자 채용 공고를 **1시간마다** 모아
+클라우드(1순위)·인프라/웹(2순위) 보안 진단, 보안 담당자 채용 공고를 **매 정시에** 모아
 **내 경력 적합도 순**으로 보여주는 개인용 사이트예요. → https://crimson-radar-mu.vercel.app/
 
 - 사람인·잡코리아·인크루트와 카카오·네이버·쿠팡·당근·토스·SK·하나은행·SGI서울보증 공식 채용 사이트에서 수집
@@ -21,7 +21,7 @@
 ## 처음 설정 (한 번만)
 1. GitHub 저장소 → Settings → Actions → General → Workflow permissions 를 **Read and write** 로.
 2. Vercel에서 이 저장소를 Import (Framework: Other, 설정은 `vercel.json` 그대로).
-3. Vercel → Settings → Environment Variables: `GH_REPO`(`아이디/저장소`), `GH_TOKEN`(이 저장소와 보안 뉴스 저장소, **Actions: Read and write**).
+3. Vercel → Settings → Environment Variables: `GH_REPO`(`아이디/저장소`), `GH_TOKEN`(이 저장소와 보안 뉴스 저장소, **Actions: Read and write**), `CONTROL_PIN`(수집 중지·재개 비밀번호, 8자 이상).
 
 ## 로컬
 ```bash

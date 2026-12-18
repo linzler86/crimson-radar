@@ -38,13 +38,11 @@ export function parse(json, board) {
     .filter((j) => !j.location?.name || KOREA.test(j.location.name))
     .map((j) => {
       const body = strip(j.content);
-      // 토스는 공고 본문에 "토스뱅크 소속"처럼 계열사가 적혀 있어요
-      const aff = body.match(/(토스[가-힣]*)\s?소속/);
       return {
         source: meta.id,
         sourceId: String(j.id),
         title: (j.title || '').trim(),
-        company: aff && aff[1] !== '토스' ? `${aff[1]}(토스)` : board.company,
+        company: board.company,
         group: board.group,
         badge: '',
         url: j.absolute_url,

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>CRIMSON RADAR · 보안 진단 채용 레이더</title>
   <meta name="claude:search" content="보안 진단과 보안 담당자 채용 공고를 모아 경력 적합도 순으로 보여 주는 모바일 채용 레이더예요. 직무, 연차, 기업 유형으로 걸러 보고 공고별 요약과 예상 연봉을 확인한 뒤 원문으로 지원해요. 어두운 크림슨 테마의 카드형 목록과 하단 탭으로 되어 있어요. 채용 공고 모음, 잡 보드, 구인 알리미." />
-  <meta name="description" content="클라우드·인프라·웹 보안 진단 / 보안 담당자 채용 공고를 1시간마다 모아 내 경력 적합도 순으로 보여줘요." />
+  <meta name="description" content="클라우드·인프라·웹 보안 진단 / 보안 담당자 채용 공고를 매 정시에 모아 내 경력 적합도 순으로 보여줘요." />
   <meta name="theme-color" content="#1A0C0F" />
   <link rel="icon" href="logo.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -46,6 +46,15 @@
     <button data-tab="applied"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4Z"/></svg><span>지원 현황</span><i class="cnt" id="cntApplied"></i></button>
     <button data-tab="profile"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z"/></svg><span>내 프로필</span></button>
   </nav>
+
+  <dialog class="card form ctl" id="ctl" aria-labelledby="ctlTitle">
+    <h2 id="ctlTitle">수집 중지·재개</h2>
+    <p id="ctlMsg" role="status"></p>
+    <input type="password" id="ctlPin" placeholder="비밀번호" aria-label="비밀번호" autocomplete="current-password" />
+    <button class="btn primary" id="ctlToggle" data-act="pause">자동 수집 중지</button>
+    <button class="btn" data-act="cancel">지금 수집 취소</button>
+    <button class="btn" data-act="close">닫기</button>
+  </dialog>
 
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="app.js"></script>

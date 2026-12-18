@@ -10,7 +10,7 @@
   --t-lg: 16px;   /* 카드 제목·섹션 제목·입력 */
   --t-xl: 19px;   /* 화면 제목 */
   --t-2xl: 24px;  /* 큰 숫자(적합도·요약) */
-  --w-regular: 400; --w-medium: 600; --w-bold: 700; --w-heavy: 800;
+  --w-medium: 600; --w-bold: 700; --w-heavy: 800;
   --lh-tight: 1.25; --lh-snug: 1.4; --lh-body: 1.55;
 
   /* 간격: 4px 격자 */
@@ -199,12 +199,12 @@ a { color: inherit; }
 .search:focus-within { border-color: var(--primary-line); }
 .search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: var(--t-lg); }
 .search svg { color: var(--ink-3); flex: none; }
-select.sort, .app-item select, .form input[type='date'], .form input[type='text'] {
+select.sort, .app-item select, .form input[type='date'], .form input[type='text'], .form input[type='password'] {
   height: var(--h-ctl); padding: 0 var(--s-2); border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
   border-radius: var(--r-sm); font-size: var(--t-sm);
 }
 select.sort { background: var(--panel); }
-.form input[type='date'], .form input[type='text'] { height: var(--h-icon); padding: 0 var(--s-3); width: 100%; font-size: var(--t-md); }
+.form input[type='date'], .form input[type='text'], .form input[type='password'] { height: var(--h-icon); padding: 0 var(--s-3); width: 100%; font-size: var(--t-md); }
 
 /* ── 5. 첫 화면 요약 ───────────────────────────────── */
 .hero { padding: var(--s-4); margin-bottom: var(--s-3); }
@@ -223,8 +223,6 @@ select.sort { background: var(--panel); }
 .stat b { font-size: var(--t-2xl); line-height: var(--lh-tight); font-weight: var(--w-heavy); }
 .stat b.p { color: var(--primary); }
 .stats-hint { margin: var(--s-2) 0 0; font-size: var(--t-xs); color: var(--ink-3); }
-.progress { margin-top: var(--s-3); height: 4px; background: var(--panel-3); border-radius: var(--r-xs); overflow: hidden; }
-.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-2)); }
 
 .setup { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: var(--s-3) var(--s-4); margin-bottom: var(--s-3); cursor: pointer; border-color: var(--primary-line); background: var(--primary-soft); }
 .setup b { font-size: var(--t-md); color: var(--primary); }
@@ -365,7 +363,6 @@ select.sort { background: var(--panel); }
 .dsec h2 { margin: 0 0 var(--s-2); font-size: var(--t-lg); font-weight: var(--w-bold); display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .dsec h2 i { width: 4px; height: 16px; border-radius: 2px; background: var(--primary); display: inline-block; }
 .dsec ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: var(--s-1); color: var(--ink); font-size: var(--t-md); }
-.dsec li.hit::marker { color: var(--green); }
 .dsec mark { background: var(--green-soft); color: var(--green); border-radius: var(--r-xs); padding: 0 2px; }
 .note { font-size: var(--t-sm); color: var(--ink-3); background: var(--panel-2); border: 1px dashed var(--line); border-radius: var(--r-md); padding: var(--s-3); }
 .bars { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s-2) var(--s-3); align-items: center; font-size: var(--t-xs); color: var(--ink-2); }
@@ -389,6 +386,12 @@ select.sort { background: var(--panel); }
 .form h2 { margin: 0; font-size: var(--t-lg); font-weight: var(--w-bold); }
 .form p { margin: 0; color: var(--ink-3); font-size: var(--t-sm); }
 .wrap { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+/* 수집 중지·재개 창 (열렸을 때만 보여요) */
+.ctl { width: min(360px, calc(100vw - 32px)); margin: auto; color: var(--ink); }
+.ctl:not([open]) { display: none; }
+.ctl::backdrop { background: rgb(0 0 0 / 0.6); }
+.ctl .btn { flex: none; }
+.ctl .btn:disabled { opacity: 0.5; cursor: default; }
 .addrow { display: flex; gap: var(--s-2); }
 .addrow input { flex: 1; }
 .addrow button { height: var(--h-icon); }
