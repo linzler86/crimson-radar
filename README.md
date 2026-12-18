@@ -21,7 +21,7 @@
 ## 처음 설정 (한 번만)
 1. GitHub 저장소 → Settings → Actions → General → Workflow permissions 를 **Read and write** 로.
 2. Vercel에서 이 저장소를 Import (Framework: Other, 설정은 `vercel.json` 그대로).
-3. Vercel → Settings → Environment Variables: `GH_REPO`(`아이디/저장소`), `GH_TOKEN`(이 저장소와 보안 뉴스 저장소, **Actions: Read and write**), `CONTROL_PIN`(수집 중지·재개 비밀번호, 8자 이상).
+3. Vercel → Settings → Environment Variables: `GH_REPO`(`아이디/저장소`), `GH_TOKEN`(이 저장소와 보안 뉴스 저장소, **Actions: Read and write**).
 
 ## 로컬
 ```bash

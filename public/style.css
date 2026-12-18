@@ -199,12 +199,12 @@ a { color: inherit; }
 .search:focus-within { border-color: var(--primary-line); }
 .search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: var(--t-lg); }
 .search svg { color: var(--ink-3); flex: none; }
-select.sort, .app-item select, .form input[type='date'], .form input[type='text'], .form input[type='password'] {
+select.sort, .app-item select, .form input[type='date'], .form input[type='text'] {
   height: var(--h-ctl); padding: 0 var(--s-2); border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
   border-radius: var(--r-sm); font-size: var(--t-sm);
 }
 select.sort { background: var(--panel); }
-.form input[type='date'], .form input[type='text'], .form input[type='password'] { height: var(--h-icon); padding: 0 var(--s-3); width: 100%; font-size: var(--t-md); }
+.form input[type='date'], .form input[type='text'] { height: var(--h-icon); padding: 0 var(--s-3); width: 100%; font-size: var(--t-md); }
 
 /* ── 5. 첫 화면 요약 ───────────────────────────────── */
 .hero { padding: var(--s-4); margin-bottom: var(--s-3); }
@@ -308,6 +308,9 @@ select.sort { background: var(--panel); }
 .pbar-t { display: flex; gap: var(--s-2); align-items: baseline; font-size: var(--t-sm); color: var(--ink-2); margin: 0 auto var(--s-2); max-width: var(--content-w); }
 .pbar-t b { color: var(--primary); font-size: var(--t-lg); font-weight: var(--w-heavy); min-width: 40px; }
 .pbar-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbar-stop { margin-left: auto; flex: none; height: var(--h-chip); padding: 0 var(--s-3); border: 1px solid var(--primary-line); border-radius: var(--r-pill); background: var(--primary-soft); color: var(--primary); font-size: var(--t-xs); font-weight: var(--w-bold); cursor: pointer; }
+.pbar-stop[hidden] { display: none; }
+.pbar-stop:disabled { opacity: 0.5; cursor: default; }
 .pbar-b { height: 6px; background: var(--panel-3); border-radius: var(--r-xs); overflow: hidden; max-width: var(--content-w); margin-inline: auto; }
 .pbar-b i { display: block; height: 100%; width: 3%; background: linear-gradient(90deg, var(--primary), var(--primary-2)); border-radius: var(--r-xs); transition: width 0.6s var(--ease); }
 
@@ -386,12 +389,6 @@ select.sort { background: var(--panel); }
 .form h2 { margin: 0; font-size: var(--t-lg); font-weight: var(--w-bold); }
 .form p { margin: 0; color: var(--ink-3); font-size: var(--t-sm); }
 .wrap { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-/* 수집 중지·재개 창 (열렸을 때만 보여요) */
-.ctl { width: min(360px, calc(100vw - 32px)); margin: auto; color: var(--ink); }
-.ctl:not([open]) { display: none; }
-.ctl::backdrop { background: rgb(0 0 0 / 0.6); }
-.ctl .btn { flex: none; }
-.ctl .btn:disabled { opacity: 0.5; cursor: default; }
 .addrow { display: flex; gap: var(--s-2); }
 .addrow input { flex: 1; }
 .addrow button { height: var(--h-icon); }

@@ -34,8 +34,5 @@ export async function gh(repo, path, { method = 'GET', body } = {}) {
 export const runsOf = async ({ repo, workflow }, n = 10) =>
   (await gh(repo, `/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=${n}`)).workflow_runs || [];
 
-// 자동 수집을 멈춘 상태인지. 별도 저장소 없이 GitHub 워크플로를 끄고 켜는 것으로 기억해요.
-export const isPaused = async ({ repo, workflow }) => (await gh(repo, `/actions/workflows/${workflow}`)).state !== 'active';
-
 export const dispatch = ({ repo, workflow }, inputs) =>
   gh(repo, `/actions/workflows/${workflow}/dispatches`, { method: 'POST', body: { ref: 'main', ...(inputs && { inputs }) } });

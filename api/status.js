@@ -1,6 +1,6 @@
-// GET /api/status → 지금 수집이 돌고 있는지, 몇 % 진행됐는지, 자동 수집이 중지 상태인지
+// GET /api/status → 지금 수집이 돌고 있는지, 몇 % 진행됐는지, 수동 수집인지(중지 버튼용)
 // 진행률은 수집기가 GitHub 커밋 상태(collect-progress)로 보내 준 값을 읽어요.
-import { target, ready, gh, runsOf, isPaused } from './_lib.js';
+import { target, ready, gh, runsOf } from './_lib.js';
 
 // 수집 전 준비 단계의 대략적인 진행률 (collect.yml 의 단계 이름)
 const SETUP_PCT = { '저장소 받기': 1, 'Node 준비': 2, '패키지 설치': 2, 'Playwright 브라우저 캐시': 3, 'Chromium 설치 (상세 페이지 읽기용)': 3 };
@@ -25,11 +25,11 @@ export default async function handler(req, res) {
   if (!ready()) return res.status(200).json({ ok: false, configured: false });
   const jobs = target('jobs');
   try {
-    const [runs, paused] = await Promise.all([runsOf(jobs, 5), isPaused(jobs)]);
+    const runs = await runsOf(jobs, 5);
     const active = runs.find((r) => r.status !== 'completed');
-    const base = { ok: true, configured: true, paused, lastConclusion: runs.find((r) => r.status === 'completed')?.conclusion || null };
+    const base = { ok: true, configured: true, lastConclusion: runs.find((r) => r.status === 'completed')?.conclusion || null };
     if (!active) return res.status(200).json({ ...base, running: false });
-    return res.status(200).json({ ...base, running: true, ...(await progressOf(jobs.repo, active)) });
+    return res.status(200).json({ ...base, running: true, manual: /수동/.test(active.display_title || ''), ...(await progressOf(jobs.repo, active)) });
   } catch (e) {
     return res.status(200).json({ ok: false, configured: true, tokenError: e.status === 401, message: e.message });
   }

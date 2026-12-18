@@ -8,7 +8,6 @@ import { buildJobs, keepUnseen } from '../scraper/run.js';
 import { get as httpGet, eachKeyword, eachPage } from '../scraper/http.js';
 import { extractProse, summarizeDetail as summarize } from '../scraper/detail.js';
 import refresh, { decide, waitsForHour, MANUAL_DAILY_MAX } from '../api/refresh.js';
-import control from '../api/control.js';
 import status from '../api/status.js';
 
 const NOW = new Date('2026-12-14T19:00:00Z'); // KST 2026-12-15 04:00
@@ -226,10 +225,10 @@ t('수동 실행: 10분 쿨다운과 하루 한도', () => {
   assert.equal(auto(many, T0 + 60 * 60e3).run, true);
 });
 {
-  // 가짜 GitHub 로 API 전체를 확인해요. state: 워크플로 켜짐/꺼짐, runs: 실행 목록
+  // 가짜 GitHub 로 API 전체를 확인해요. runs: 워크플로별 실행 목록
   const keep = { fetch: globalThis.fetch, now: Date.now, env: { ...process.env } };
-  Object.assign(process.env, { GH_TOKEN: 'x', GH_REPO: 'a/crimson-radar', CONTROL_PIN: 'correct-horse' });
-  const call = async (handler, req, { at = T0, state = {}, runs = {}, fail } = {}) => {
+  Object.assign(process.env, { GH_TOKEN: 'x', GH_REPO: 'a/crimson-radar' });
+  const call = async (handler, req, { at = T0, runs = {}, fail } = {}) => {
     const sent = [];
     Date.now = () => at;
     globalThis.fetch = async (u, i = {}) => {
@@ -238,7 +237,6 @@ t('수동 실행: 10분 쿨다운과 하루 한도', () => {
       if (fail?.(u)) return J({}, fail(u));
       if (i.method && i.method !== 'GET') { sent.push(`${i.method} ${u.split('/actions/')[1]}${i.body ? ' ' + i.body : ''}`); return J(null, 204); }
       if (/\/runs\?/.test(u)) return J({ workflow_runs: runs[wf] || [] });
-      if (/\.yml$/.test(u)) return J({ state: state[wf] || 'active' });
       return J({ jobs: [] });
     };
     let out;
@@ -254,26 +252,13 @@ t('수동 실행: 10분 쿨다운과 하루 한도', () => {
     both: await call(refresh, GET),
     manual: await call(refresh, { method: 'POST' }),
     get: await call(refresh, { method: 'GET' }),
-    paused: await call(refresh, GET, { state: { collect: 'disabled_manually' } }),
     clock: await call(refresh, GET, { at: pre }),
     clockOn: await call(refresh, GET, { at: pre, runs: { clock: [run(1, { status: 'in_progress' })] } }),
-    clockOff: await call(refresh, GET, { at: pre, state: { collect: 'disabled_manually', briefing: 'disabled_manually' } }),
-    status: await call(status, { method: 'GET' }, { state: { collect: 'disabled_manually' }, runs: { collect: [run(3, { conclusion: 'cancelled' })] } }),
+    status: await call(status, { method: 'GET' }, { runs: { collect: [run(3, { conclusion: 'cancelled' })] } }),
+    statusRun: await call(status, { method: 'GET' }, { runs: { collect: [run(1, { status: 'queued', conclusion: null, display_title: '수동 수집' })] } }),
+    stop: await call(refresh, { method: 'POST', query: { stop: '1' } }, { runs: { collect: [run(1, { id: 9, status: 'in_progress', display_title: '수동 수집' }), run(2, { id: 8, status: 'in_progress' })] } }),
+    stopGet: await call(refresh, { method: 'GET', query: { stop: '1' } }),
   };
-  const ctl = (body, o) => call(control, { method: 'POST', body: { site: 'news', pin: 'correct-horse', ...body } }, o);
-  const c = {
-    get: await call(control, { method: 'GET', query: { site: 'news' } }, { state: { briefing: 'disabled_manually' } }),
-    wrong: await ctl({ action: 'pause', pin: 'nope' }),
-    noPin: await ctl({ action: 'pause', pin: undefined }),
-    badSite: await ctl({ action: 'pause', site: '../x' }),
-    badAct: await ctl({ action: 'delete' }),
-    pause: await ctl({ action: 'pause' }),
-    resume: await ctl({ action: 'resume', site: 'jobs' }),
-    cancel: await ctl({ action: 'cancel' }, { runs: { briefing: [run(1, { id: 7, status: 'in_progress' }), run(70, { id: 6 })] } }),
-    idle: await ctl({ action: 'cancel' }),
-  };
-  process.env.CONTROL_PIN = 'short';
-  c.unset = await ctl({ action: 'pause', pin: 'short' });
   globalThis.fetch = keep.fetch;
   Date.now = keep.now;
   process.env = keep.env;
@@ -281,25 +266,21 @@ t('수동 실행: 10분 쿨다운과 하루 한도', () => {
   t('뉴스 저장소 권한이 없어도 채용 수집은 실행', () => { assert.equal(r.noNews.out.news, 'error-404'); assert.equal(r.noNews.out.queued, true); assert.equal(r.noNews.sent.length, 1); });
   t('한 번 부르면 두 저장소를 깨움', () => { assert.equal(r.both.sent.length, 2); assert.ok(r.both.sent.every((x) => x.includes('"auto":"true"'))); });
   t('버튼은 채용 수집만, GET 단독은 거절', () => { assert.equal(r.manual.sent.length, 1); assert.ok(r.manual.sent[0].includes('"auto":"false"')); assert.equal(r.get.out.code, 405); });
-  t('중지한 사이트만 건너뜀', () => { assert.equal(r.paused.out.paused, true); assert.equal(r.paused.out.news, 'started'); assert.equal(r.paused.sent.length, 1); });
   t('정시 전에는 대기 작업만 한 번 시작', () => {
     assert.equal(r.clock.out.clock, 'started');
     assert.match(r.clock.sent.join(), /^POST workflows\/clock\.yml/);
     assert.equal(r.clockOn.out.clock, 'waiting');
-    assert.equal(r.clockOff.out.clock, 'paused');
-    assert.equal(r.clockOn.sent.length + r.clockOff.sent.length, 0);
+    assert.equal(r.clockOn.sent.length, 0);
   });
-  t('상태: 중지 여부와 마지막 결과', () => { assert.equal(r.status.out.paused, true); assert.equal(r.status.out.running, false); assert.equal(r.status.out.lastConclusion, 'cancelled'); });
-  t('수집 관리: 비밀번호가 맞아야만 바뀜', () => {
-    assert.deepEqual([c.get.out.paused, c.get.out.configured], [true, true]);
-    for (const [k, code] of [['wrong', 403], ['noPin', 403], ['badSite', 400], ['badAct', 400], ['unset', 503]]) { assert.equal(c[k].out.code, code, k); assert.equal(c[k].sent.length, 0, k); }
+  t('상태: 마지막 결과와 수동 수집 여부', () => {
+    assert.equal(r.status.out.running, false); assert.equal(r.status.out.lastConclusion, 'cancelled');
+    assert.deepEqual([r.statusRun.out.running, r.statusRun.out.manual, r.statusRun.out.text], [true, true, '수집 대기 중']);
   });
-  t('수집 관리: 중지·재개·취소', () => {
-    assert.deepEqual(c.pause.sent, ['PUT workflows/briefing.yml/disable']);
-    assert.deepEqual(c.resume.sent, ['PUT workflows/collect.yml/enable']);
-    assert.deepEqual(c.cancel.sent, ['POST runs/7/cancel']);
-    assert.equal(c.idle.sent.length, 0);
+  t('중지 버튼: 진행 중인 수동 수집만 멈춤', () => {
+    assert.deepEqual(r.stop.sent, ['POST runs/9/cancel']);
+    assert.equal(r.stopGet.out.code, 405); assert.equal(r.stopGet.sent.length, 0);
   });
+
 }
 {
   const keep = globalThis.fetch;

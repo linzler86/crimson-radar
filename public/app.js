@@ -316,7 +316,6 @@ function viewJobs() {
     const bad = d.sources.filter((s) => !s.ok);
     return bad.length ? `<button class="card warnbar" data-goto="status">⚠ 이번 수집에서 ${bad.length}곳 실패: ${esc(bad.map((s) => s.name).join(', '))} <span>자세히 ›</span></button>` : '';
   })()}
-  ${live.paused ? '<button class="card warnbar" data-ctl>⏸ 자동 수집이 중지돼 있어요 <span>다시 켜기 ›</span></button>' : ''}
   ${!profile.start ? `<button class="card setup" data-tab="profile"><b>내 프로필을 설정하면 적합도 순위가 정확해져요</b><span>입사일, 현 직장, 역량을 입력하거나 다른 기기에서 복사한 프로필 코드를 붙여넣으세요 ›</span></button>` : ''}
   <label class="search"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
     <input id="q" type="search" placeholder="회사, 직무, 기술(AWS, ISMS…) 검색" value="${esc(f.q)}" enterkeyhint="search" /></label>
@@ -564,8 +563,7 @@ function viewProfile() {
     <h2>수집 상태</h2>
     <div class="src-status">
       <span>마지막 수집: ${new Date(d.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · ${Math.round((d.tookMs || 0) / 60000)}분 걸림</span>
-      <span>자동 수집: ${live.paused ? '<b>중지됨</b>' : '매 정시'}</span>
-      <button class="chip" data-ctl style="align-self:flex-start">수집 중지·재개</button>
+      <span>자동 수집: 매 정시 · 직접 누른 수집은 진행 막대의 '중지'로 멈출 수 있어요</span>
       ${live.tokenError ? `<span class="bad">⚠ ${esc(live.message)}</span>` : ''}
       <b class="st-h">채용 플랫폼</b>
       ${d.sources.filter((s) => !s.inhouse).map(srcLine).join('')}
@@ -742,7 +740,6 @@ document.addEventListener('click', (e) => {
     return render();
   }
   if (ds.themeSet) return setTheme(ds.themeSet);
-  if ('ctl' in ds) return openControl();
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'q') {
@@ -791,20 +788,21 @@ document.getElementById('btnTheme').addEventListener('click', () => setTheme(doc
 // ── 수집 상태 · 진행률 · 지금 업데이트 ─────────────────
 const $ref = document.getElementById('btnRefresh');
 const $pbar = document.getElementById('pbar');
-const live = { running: false, paused: false, percent: 0, text: '', tokenError: false, message: '' };
+const live = { running: false, manual: false, percent: 0, text: '', tokenError: false, message: '' };
 let pollTimer = null;
 let wasRunning = false;
 let autoKicked = false;
+let syncing = false; // 수집이 끝나고 새 데이터가 배포되기를 기다리는 중
 
 // 첫 화면 오른쪽 위 안내: 수집 중 / 중지됨 / 다음 정시
 function autoText() {
   if (live.running) return `수집 중 ${live.percent}%`;
-  if (live.paused) return '자동 수집 중지됨';
   return `다음 자동 수집 ${fmtTime(Math.ceil((Date.now() + 1) / 3600e3) * 3600e3)}`;
 }
 function paintProgress() {
   $ref.classList.toggle('spin', live.running);
-  $pbar.hidden = !live.running;
+  $pbar.hidden = !live.running && !syncing;
+  $stop.hidden = !(live.running && live.manual);
   if (live.running) {
     document.getElementById('pbarPct').textContent = `${live.percent}%`;
     document.getElementById('pbarTxt').textContent = live.text || '수집 중';
@@ -816,6 +814,7 @@ function paintProgress() {
 
 // 수집이 끝나면 새 데이터가 사이트에 배포될 때까지 기다렸다가 반영해요 (보통 1~2분)
 async function waitForNewData(before) {
+  syncing = true;
   $pbar.hidden = false;
   document.getElementById('pbarPct').textContent = '100%';
   document.getElementById('pbarTxt').textContent = '수집 완료 · 사이트에 반영하는 중';
@@ -825,12 +824,14 @@ async function waitForNewData(before) {
     await new Promise((r) => setTimeout(r, 10000));
     const d = await load(true).catch(() => null);
     if (d && d.generatedAt !== before) {
+      syncing = false;
       $pbar.hidden = true;
       render();
       toast(`업데이트 완료: 공고 ${d.jobs.length}건`);
       return;
     }
   }
+  syncing = false;
   $pbar.hidden = true;
 }
 
@@ -841,12 +842,9 @@ async function pollStatus() {
     const st = await fetch('api/status', { cache: 'no-store' }).then((r) => r.json());
     live.tokenError = !!st.tokenError;
     live.message = st.message || '';
-    if (st.ok && live.paused !== st.paused) {
-      live.paused = st.paused;
-      if (!state.job && state.data) render();
-    }
     if (st.running) {
       live.running = true;
+      live.manual = !!st.manual;
       live.percent = st.percent ?? 0;
       live.text = st.text || '';
       wasRunning = true;
@@ -857,7 +855,7 @@ async function pollStatus() {
         wasRunning = false;
         if (st.lastConclusion === 'success') waitForNewData(state.data?.generatedAt);
         else toast(st.lastConclusion === 'cancelled' ? '수집을 취소했어요. 지금 있는 공고는 그대로예요' : '이번 수집은 실패했어요. 지금 있는 공고는 그대로예요', 3500);
-      } else if (!autoKicked && !live.paused && state.data && Date.now() - new Date(state.data.generatedAt) > 75 * 60e3 && st.configured && !st.tokenError) {
+      } else if (!autoKicked && state.data && Date.now() - new Date(state.data.generatedAt) > 75 * 60e3 && st.configured && !st.tokenError) {
         // 자동 수집이 밀렸으면(75분 이상) 방문한 김에 한 번 수집을 요청해요
         autoKicked = true;
         fetch('api/refresh?auto=1', { method: 'POST' }).then(() => setTimeout(pollStatus, 3000)).catch(() => {});
@@ -880,6 +878,7 @@ async function manualRefresh() {
     toast(j.message || (r.ok ? '수집을 요청했어요' : '업데이트 요청에 실패했어요'), 3500);
     if (r.ok && (j.queued || j.running)) {
       live.running = true;
+      live.manual = true;
       live.percent = 0;
       live.text = '수집 대기 중';
       wasRunning = true;
@@ -899,41 +898,13 @@ async function manualRefresh() {
 }
 $ref.addEventListener('click', manualRefresh);
 
-// ── 수집 중지·재개·취소 (비밀번호는 저장하지 않고 보낼 때만 써요) ──
-const $ctl = document.getElementById('ctl');
-const $ctlMsg = document.getElementById('ctlMsg');
-const $pin = document.getElementById('ctlPin');
-async function openControl() {
-  $pin.value = '';
-  $ctlMsg.textContent = '상태를 확인하는 중이에요';
-  $ctl.showModal();
-  const st = await fetch('api/control?site=jobs').then((r) => r.json()).catch(() => null);
-  if (!st?.ok) { $ctlMsg.textContent = st?.message || '서버에 연결하지 못했어요. 잠시 뒤 다시 열어 주세요.'; return; }
-  live.paused = st.paused;
-  paintControl(st.configured ? '' : '아직 비밀번호가 없어요. Vercel 환경 변수 CONTROL_PIN에 8자 이상으로 넣으면 다음 배포부터 쓸 수 있어요.', st.running);
-}
-function paintControl(note, running = live.running) {
-  $ctlMsg.textContent = note || `자동 수집: ${live.paused ? '중지됨' : '매 정시에 켜져 있음'}${running ? ' · 지금 수집 중' : ''}`;
-  document.getElementById('ctlToggle').textContent = live.paused ? '자동 수집 다시 켜기' : '자동 수집 중지';
-  document.getElementById('ctlToggle').dataset.act = live.paused ? 'resume' : 'pause';
-}
-$ctl.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-act]');
-  if (!b) return;
-  if (b.dataset.act === 'close') return $ctl.close();
-  if (!$pin.value) { $ctlMsg.textContent = '비밀번호를 입력해 주세요.'; return $pin.focus(); }
-  const btns = $ctl.querySelectorAll('[data-act]');
-  btns.forEach((x) => (x.disabled = true));
-  const j = await fetch('api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: 'jobs', action: b.dataset.act, pin: $pin.value }) })
-    .then((r) => r.json()).catch(() => ({ message: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' }));
-  btns.forEach((x) => (x.disabled = false));
-  if (j.ok) {
-    if ('paused' in j) live.paused = j.paused;
-    paintControl();
-    render();
-    setTimeout(pollStatus, 3000);
-  }
-  $ctlMsg.textContent = j.message;
+// 수동 수집 중에만 보이는 '중지' 버튼
+const $stop = document.getElementById('pbarStop');
+$stop.addEventListener('click', async () => {
+  $stop.disabled = true;
+  const j = await fetch('api/refresh?stop=1', { method: 'POST' }).then((r) => r.json()).catch(() => ({ message: '서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.' }));
+  toast(j.message, 3000);
+  setTimeout(() => { $stop.disabled = false; pollStatus(); }, 3000);
 });
 
 // 열어 둔 채로 있으면 10분마다, 다시 화면을 켤 때마다 새 데이터와 수집 상태 확인
