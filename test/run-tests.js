@@ -408,4 +408,9 @@ t('IT 자회사 같은 공고 합치기: 신한DS=신한디에스, 제목의 (~�
   assert.ok(!sameJob({ company: '신한DS', title: '보안운영 경력직 수시채용' }, { company: '신한DS', title: '보안운영(상황근무) 경력직 수시채용' }));
 });
 
+t('대기업 직무분류 보강 규칙: 제목이 보안 아닌 특정 직무면 제외, 일반 경력 채용은 유지', () => {
+  assert.equal(isRelevant({ title: '[신세계아이앤씨] 퍼블릭클라우드 솔루션아키텍처(SA) 직무 인재모집(채용시 마감)', company: '(주)신세계아이앤씨', sectors: '응용개발자, IT기술지원, 네트워크·보안엔지니어' }), false);
+  assert.equal(isRelevant({ title: '2026년 하반기 경력사원 채용', company: '(주)신한디에스', sectors: '정보보안, 보안엔지니어' }), true);
+});
+
 console.log(`\n${n}개 테스트 통과`);

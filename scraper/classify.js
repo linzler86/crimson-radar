@@ -23,6 +23,8 @@ export function isRelevant(it) {
   const s = it.sectors || '';
   if (/취약점\s?진단|모의해킹|보안컨설팅/.test(s) && /엔지니어|컨설턴트|담당|engineer|전문가|분석가/i.test(t)) return true;
   // 대기업·금융권의 "부문별 경력 채용"처럼 제목에 보안이 없지만 직무에 정보보안이 들어간 공고
+  // 단, 제목이 보안이 아닌 특정 직무(아키텍처·개발·SA·DBA·영업 등)를 말하면 직무 분류만으로는 넣지 않아요
+  if (/아키텍처|아키텍트|architect|솔루션\s?아키|\bsa\b|\bse\b|개발|developer|dba|데이터베이스|영업|세일즈|마케팅|기획|회계|재무|인사|노무|디자인|퍼블리셔|\bpm\b|\bqa\b/i.test(t)) return false;
   const types = companyTypesOf(it);
   return types.some((x) => ['대기업', '금융', '증권', '보험', '공공'].includes(x)) && !types.includes('헤드헌팅') &&
     /정보\s?보안|정보\s?보호|보안\s?엔지니어|보안컨설팅|취약점/.test(s) && /경력|채용|모집|부문|수시/.test(t);
