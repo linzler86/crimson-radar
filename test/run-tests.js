@@ -370,7 +370,7 @@ t('건물 경비·안내 공고는 빼고 정보보안 공고는 남김', () => 
   assert.equal(r('클라우드 보안 엔지니어'), true);
 });
 
-t('IT 자회사 예전 채용 사이트(신한DS) 목록: 접수 중인 보안 공고만, 상시채용 마감', () => {
+t('IT 자회사 예전 채용 사이트(신한DS) 목록: 접수 중인 보안 공고만, 사이트 마감일 사용', () => {
   const json = { list: [
     { jobnoticeName: '정보보안LAB(레드팀) 경력직 수시채용 (~채용 시 마감)', jobnoticeSn: 270508, recruitClassName: '정보보안', receiptState: '접수중', systemKindCode: 'MRS2', applyEndDate: { time: 1801407599000 }, applyStartDate: { time: 1797000000000 } },
     { jobnoticeName: 'DBA 경력직 수시채용 (~채용 시 마감)', jobnoticeSn: 274587, recruitClassName: '금융IT인프라', receiptState: '접수중', systemKindCode: 'MRS2' },
@@ -379,7 +379,7 @@ t('IT 자회사 예전 채용 사이트(신한DS) 목록: 접수 중인 보안 �
   const items = recruiterSrc.parse(json, { sub: 'shinhands', company: '신한DS', group: '신한금융그룹' });
   assert.equal(items.length, 1);
   assert.equal(items[0].sourceId, 'shinhands-270508');
-  assert.equal(items[0].deadlineText, '상시채용');
+  assert.equal(items[0].deadlineText, '2027-01-31');
   assert.match(items[0].url, /shinhands\.recruiter\.co\.kr\/app\/jobnotice\/view\?systemKindCode=MRS2&jobnoticeSn=270508/);
   assert.equal(items[0].sectors, '정보보안');
 });

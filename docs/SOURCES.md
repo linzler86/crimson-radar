@@ -12,7 +12,7 @@
 | toss | 토스 계열 | `/career/jobs?job_category=security`의 `__NEXT_DATA__` |
 | sk | SK 계열 | `/Recruit` 세션 쿠키 → POST `/Recruit/GetRecruitList` |
 | jobflex | 하나은행·신한은행·SGI서울보증·KT DS·신세계아이앤씨 | recruiter.co.kr 새 시스템 공개 API(`prefix` 헤더). 같은 시스템 회사는 `TENANTS`에 추가 |
-| recruiter | 하나금융티아이·신한DS | recruiter.co.kr 예전 시스템 `POST /app/jobnotice/list.json`(공개). 접수마감 제외, 제목·직무 그룹(`recruitClassName`)으로 보안 판별 |
+| recruiter | 하나금융티아이·신한DS | recruiter.co.kr 예전 시스템 `POST /app/jobnotice/list.json`(공개). 접수마감 제외, 제목·직무 그룹(`recruitClassName`)으로 보안 판별. 마감은 `applyEndDate`(제목의 '채용 시 마감'보다 우선). 신한DS 본문은 이미지라 요약은 플랫폼 원문과 합쳐서 |
 
 기업 공식 사이트(`inhouse: true`)는 열린 보안 공고가 0건이어도 오류가 없으면 정상.
 

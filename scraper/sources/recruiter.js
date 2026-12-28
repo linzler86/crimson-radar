@@ -40,7 +40,8 @@ export function parse(json, t) {
       url: `https://${t.sub}.recruiter.co.kr/app/jobnotice/view?systemKindCode=${p.systemKindCode || 'MRS2'}&jobnoticeSn=${p.jobnoticeSn}`,
       location: '',
       expText: p.recruitClassName && /신입/.test(p.recruitClassName) ? '신입' : /경력/.test(p.jobnoticeName || '') ? '경력' : '',
-      deadlineText: /채용\s?시/.test(p.jobnoticeName || '') ? '상시채용' : ymd(p.applyEndDate) || '상시채용',
+      // 제목이 '~채용 시 마감'이어도 사이트의 접수 마감일이 실제 마감이에요
+      deadlineText: ymd(p.applyEndDate) || '상시채용',
       postedText: ymd(p.applyStartDate),
       sectors: p.recruitClassName || '',
     }));
@@ -66,14 +67,14 @@ export async function collect() {
     if (!Array.isArray(json.list)) throw new Error(`목록 형식을 알 수 없어요: ${text.slice(0, 150)}`);
     const items = parse(json, t);
     console.log(`  [recruiter] ${name}: 전체 ${json.list.length}건 · 보안 ${items.length}건`);
-    // 상세 화면 글을 읽어요. 열리지 않으면 공고 목록 화면으로 연결해요.
+    // 상세 화면: 신한DS 등은 본문이 이미지라 글이 거의 없어요. 그때는 같은 공고의 플랫폼 원문과 합쳐져 요약돼요.
+    // 상세 화면이 안 열릴 때만 공고 목록 화면으로 연결해요.
     for (const it of items) {
       try {
         const v = await fetch(it.url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(15000) });
-        const html = v.ok ? await v.text() : '';
-        const body = htmlText(html);
-        if (v.ok && body.length > 300) it.detailText = body.slice(0, 20000);
-        else it.url = `${base}/app/jobnotice/list`;
+        const body = v.ok ? htmlText(await v.text()) : '';
+        if (body.length > 600) it.detailText = body.slice(0, 20000);
+        if (!v.ok) it.url = `${base}/app/jobnotice/list`;
         console.log(`    상세 ${it.sourceId}: ${v.status} · ${body.length}자`);
       } catch {
         it.url = `${base}/app/jobnotice/list`;
