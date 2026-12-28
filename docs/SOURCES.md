@@ -11,9 +11,15 @@
 | greenhouse | 쿠팡·당근 | Greenhouse 공개 보드 |
 | toss | 토스 계열 | `/career/jobs?job_category=security`의 `__NEXT_DATA__` |
 | sk | SK 계열 | `/Recruit` 세션 쿠키 → POST `/Recruit/GetRecruitList` |
-| jobflex | 하나은행·SGI서울보증 | recruiter.co.kr 공개 API(`prefix` 헤더). 같은 시스템 회사는 `TENANTS`에 추가 |
+| jobflex | 하나은행·신한은행·SGI서울보증·KT DS·신세계아이앤씨 | recruiter.co.kr 새 시스템 공개 API(`prefix` 헤더). 같은 시스템 회사는 `TENANTS`에 추가 |
+| recruiter | 하나금융티아이·신한DS | recruiter.co.kr 예전 시스템 `POST /app/jobnotice/list.json`(공개). 접수마감 제외, 제목·직무 그룹(`recruitClassName`)으로 보안 판별 |
 
 기업 공식 사이트(`inhouse: true`)는 열린 보안 공고가 0건이어도 오류가 없으면 정상.
+
+## 대기업·금융 IT 자회사
+- 분류: `classify.js`의 `IT_SUB`(회사 이름 목록) → 유형 `IT자회사`(+대기업, 금융 그룹이면 +금융). 화면 배지 "그룹 IT", 적합도 기업 점수 18.
+- 플랫폼 보강: `config.js`의 `COMPANY_KEYWORDS`(16개 회사 이름)를 깊은 수집(6시간마다) 때 첫 쪽만 검색.
+- 자체 사이트 확인 결과(12/29): 하나금융티아이·신한DS → recruiter 예전 시스템(수집 중). KT DS·신세계아이앤씨 → jobflex(수집 중). KB데이타시스템(kbds) 사이트는 오류 페이지, 우리FIS는 인크루트 신입 전용 → 플랫폼 수집. 삼성SDS·LG CNS는 그룹 채용 사이트(수집 불가 목록). 현대오토에버·포스코DX·CJ올리브네트웍스·SK AX·한화시스템은 recruiter.co.kr 미사용 → 플랫폼 수집.
 
 ## 수집 안 함 (`scraper/catalog.js`에 사유·링크)
 | 사이트 | 이유 |
@@ -22,7 +28,6 @@
 | LG | 목록 API 로그인 토큰 필요(401) |
 | 현대차 | 접속 대기열(넷퍼넬) |
 | 카카오뱅크 | 목록 주소 미확인 |
-| 신한은행 | GitHub 서버 접속 끊김 |
 | KB국민·우리은행 | careerlink.kr: 대기 티켓을 거치는 내부 API |
 | 원티드 | 해외 IP 403 |
 | 리멤버·잡플래닛 | 로그인 필요 |

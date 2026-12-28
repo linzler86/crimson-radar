@@ -7,6 +7,7 @@
 - 매 정시 자동 수집(Vercel 예약 45분 → `clock.yml` 정각 대기, 하루 24번, 6시간마다 깊은 수집) + 수동 수집 + 진행률 표시
 - 같은 정시에 보안 뉴스 저장소 수집도 실행
 - 수동 수집 중에는 진행 막대에 '중지' 버튼(진행 중인 수동 수집만 취소, 지난 결과 유지)
+- 대기업·금융 IT 자회사: 하나금융티아이·신한DS·KT DS·신세계I&C 자체 사이트 수집, 16개사 이름 검색(깊은 수집), '그룹 IT' 배지·'IT 자회사' 필터
 - 필터 다중 선택, 기업 공식(인하우스) 필터, 수집 불가 사이트 바로가기
 - 디자인 토큰 시스템(`docs/DESIGN.md`)
 - 작업 구조 5칸: `CLAUDE.md` + `.claude/rules`(4) + `.claude/skills`(ship·run-collect·probe-site·add-source·ui-check) + `.claude/agents`(reviewer·log-reader) + 자동 메모리
@@ -15,7 +16,7 @@
 - [x] 바로가기 링크 16곳을 보안 공고만 걸러진 주소로 (브라우저로 확인, `docs/SOURCES.md`)
 - 참고(12/15): LG유플러스 정보보안센터 공고는 잡코리아로 수집됨. 현대차 '차량 사이버보안 기술'은 플랫폼에 없어 수집 안 됨 → 현대차 채용 홈에서 직접 확인
 - [ ] Vercel Schedules(베타)가 무료 플랜에서 실제로 정각 전에 부르는지 며칠 지켜보기
-- [ ] (선택) recruiter.co.kr 쓰는 회사 `jobflex.js` TENANTS에 추가
+- [ ] (선택) recruiter.co.kr 쓰는 회사 더 찾으면 `jobflex.js`(새 시스템) 또는 `recruiter.js`(예전 시스템) TENANTS에 추가
 
 ## 사용자 확인 필요
 - (선택) PC의 `~/.claude/CLAUDE.md`에 모든 프로젝트 공통 규칙(말투·이름 규칙) 10~20줄

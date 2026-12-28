@@ -1,13 +1,16 @@
-// 금융사 채용 사이트 (마이다스 recruiter.co.kr 기반: 하나은행, SGI서울보증 등)
+// 기업 채용 사이트 (recruiter.co.kr 새 시스템: 하나은행, 신한은행, SGI서울보증, KT DS, 신세계아이앤씨 등)
 // 각 회사 채용 사이트가 쓰는 공고 목록 요청(api-recruiter.recruiter.co.kr)을 사용해요.
 import { eachKeyword } from '../http.js';
 import { USER_AGENT } from '../config.js';
 
-export const meta = { id: 'jobflex', name: '금융사 채용(하나은행·SGI서울보증)', inhouse: true, links: [{ label: '하나은행', url: 'https://hanabank.recruiter.co.kr/career/home' }, { label: 'SGI서울보증', url: 'https://sgic.recruiter.co.kr/career/home' }] };
+export const meta = { id: 'jobflex', name: '금융·IT 자회사 채용(하나·신한은행·SGI·KT DS·신세계I&C)', inhouse: true, links: [{ label: '하나은행', url: 'https://hanabank.recruiter.co.kr/career/home' }, { label: '신한은행', url: 'https://shinhan.recruiter.co.kr/career/home' }, { label: 'SGI서울보증', url: 'https://sgic.recruiter.co.kr/career/home' }, { label: 'KT DS', url: 'https://ktds.recruiter.co.kr/career/home' }, { label: '신세계아이앤씨', url: 'https://shinsegaeinc.recruiter.co.kr/career/home' }] };
 // 회사 추가: recruiter.co.kr 를 쓰는 회사의 서브도메인과 이름
 export const TENANTS = [
   { sub: 'hanabank', company: '하나은행' },
   { sub: 'sgic', company: 'SGI서울보증' },
+  { sub: 'shinhan', company: '신한은행' },
+  { sub: 'ktds', company: 'KT DS' },
+  { sub: 'shinsegaeinc', company: '신세계아이앤씨' },
 ];
 const API = 'https://api-recruiter.recruiter.co.kr';
 const SEC = /보안|정보\s?보호|security|취약점|모의\s?해킹|침해|개인정보|IT\s?(부문|직군|분야)|디지털|전산/i;

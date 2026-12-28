@@ -8,6 +8,10 @@ on:
         description: 자동 실행 표시 (실행 이름에만 쓰임)
         type: boolean
         default: false
+      deep:
+        description: 깊은 수집(여러 쪽 + IT 자회사 이름 검색)을 지금 실행
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -52,6 +56,7 @@ jobs:
       - name: 수집
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEEP: ${{ inputs.deep && 'true' || '' }}
         run: npm run collect
 
       - name: 결과 저장

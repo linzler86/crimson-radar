@@ -5,6 +5,7 @@ import * as jobkorea from '../scraper/sources/jobkorea.js';
 import * as incruit from '../scraper/sources/incruit.js';
 import { classify, isRelevant, parseExperience, parseDeadline, companyTypesOf } from '../scraper/classify.js';
 import { buildJobs, keepUnseen } from '../scraper/run.js';
+import * as recruiterSrc from '../scraper/sources/recruiter.js';
 import { get as httpGet, eachKeyword, eachPage } from '../scraper/http.js';
 import { extractProse, summarizeDetail as summarize } from '../scraper/detail.js';
 import refresh, { decide, waitsForHour, MANUAL_DAILY_MAX } from '../api/refresh.js';
@@ -368,4 +369,33 @@ t('건물 경비·안내 공고는 빼고 정보보안 공고는 남김', () => 
   assert.equal(r('정보보안 직원 모집'), true);
   assert.equal(r('클라우드 보안 엔지니어'), true);
 });
+
+t('IT 자회사 예전 채용 사이트(신한DS) 목록: 접수 중인 보안 공고만, 상시채용 마감', () => {
+  const json = { list: [
+    { jobnoticeName: '정보보안LAB(레드팀) 경력직 수시채용 (~채용 시 마감)', jobnoticeSn: 270508, recruitClassName: '정보보안', receiptState: '접수중', systemKindCode: 'MRS2', applyEndDate: { time: 1801407599000 }, applyStartDate: { time: 1797000000000 } },
+    { jobnoticeName: 'DBA 경력직 수시채용 (~채용 시 마감)', jobnoticeSn: 274587, recruitClassName: '금융IT인프라', receiptState: '접수중', systemKindCode: 'MRS2' },
+    { jobnoticeName: '[하나금융TI] 신입공채 (금융 보안 전문가 모집)', jobnoticeSn: 273746, recruitClassName: '신입채용', receiptState: '접수마감', systemKindCode: 'MRS2' },
+  ] };
+  const items = recruiterSrc.parse(json, { sub: 'shinhands', company: '신한DS', group: '신한금융그룹' });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].sourceId, 'shinhands-270508');
+  assert.equal(items[0].deadlineText, '상시채용');
+  assert.match(items[0].url, /shinhands\.recruiter\.co\.kr\/app\/jobnotice\/view\?systemKindCode=MRS2&jobnoticeSn=270508/);
+  assert.equal(items[0].sectors, '정보보안');
+});
+
+t('그룹 IT 자회사 분류: 금융 IT 자회사는 금융권, KT 오탐 제거, 보안 분야 직무', () => {
+  const ty = (company) => companyTypesOf({ company, title: '' });
+  for (const c of ['(주)신한디에스', '신한DS', '㈜하나금융티아이', '(주) KB데이타시스템', '우리에프아이에스(주)']) {
+    assert.ok(ty(c).includes('IT자회사') && ty(c).includes('금융') && ty(c).includes('대기업'), c);
+  }
+  for (const c of ['삼성에스디에스(주)', 'LG CNS', '현대오토에버㈜', '㈜CJ올리브네트웍스', '(주)신세계아이앤씨', 'KT DS']) {
+    assert.ok(ty(c).includes('IT자회사') && ty(c).includes('대기업') && !ty(c).includes('금융'), c);
+  }
+  assert.ok(!ty('(주)케이티아이').includes('대기업'));
+  assert.ok(ty('(주)케이티디에스').includes('대기업'));
+  const lg = classify({ title: '보안 분야 전 영역 전문가 모집(경력)', company: 'LG CNS', expText: '경력', deadlineText: '', postedText: '' }, NOW);
+  assert.notEqual(lg.role, 'other');
+});
+
 console.log(`\n${n}개 테스트 통과`);

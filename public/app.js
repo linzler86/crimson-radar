@@ -66,8 +66,8 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-di
 const isNew = (j) => j.firstSeen && Date.now() - new Date(j.firstSeen) < 24 * 3600e3;
 const ROLE = { diag: '진단', manager: '담당자', other: '기타 보안' };
 const DOM = { cloud: '클라우드', infra: '인프라', web: '웹/앱' };
-const SRC = { saramin: '사람인', jobkorea: '잡코리아', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용', toss: '토스 채용', sk: 'SK 채용', jobflex: '금융사 채용' };
-const INHOUSE = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'jobflex'];
+const SRC = { saramin: '사람인', jobkorea: '잡코리아', incruit: '인크루트', kakao: '카카오 채용', naver: '네이버 채용', greenhouse: '기업 채용', toss: '토스 채용', sk: 'SK 채용', jobflex: '금융·IT 자회사 채용', recruiter: 'IT 자회사 채용' };
+const INHOUSE = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'jobflex', 'recruiter'];
 let toastT;
 function toast(msg, ms = 2600) {
   const t = document.getElementById('toast');
@@ -115,7 +115,7 @@ const EXP_BUCKETS = {
   '5-10': '5~10년',
   '10+': '10년↑',
 };
-const CORPS = ['대기업', '금융', '증권', '보험', '보안전문', 'IT·클라우드', '공공', '헤드헌팅'];
+const CORPS = ['대기업', '금융', 'IT자회사', '증권', '보험', '보안전문', 'IT·클라우드', '공공', '헤드헌팅'];
 
 function expMatch(j, b) {
   if (b === 'mine') return j.fit.parts.exp >= 18;
@@ -228,13 +228,15 @@ function setFilter(k, v, only = false) {
 // 기업 유형 배지 (카드·상세·마감 임박 카드에 표시)
 const CORP_BADGE = {
   증권: ['증권사', 'fin'], 보험: ['보험사', 'fin'], 금융: ['금융권', 'fin'], 대기업: ['대기업', 'big'], 공공: ['공공기관', 'pub'],
-  'IT·클라우드': ['IT·클라우드', 'it'], 보안전문: ['보안전문', 'sec'], 헤드헌팅: ['헤드헌팅', 'hh'], 일반: ['일반', 'gen'],
+  IT자회사: ['그룹 IT', 'big'], 'IT·클라우드': ['IT·클라우드', 'it'], 보안전문: ['보안전문', 'sec'], 헤드헌팅: ['헤드헌팅', 'hh'], 일반: ['일반', 'gen'],
 };
 function corpBadges(j, max = 2) {
   const cur = new RegExp(profile.currentRe || '^$', 'i');
   if (cur.test(j.company)) return `<span class="cb cur">현 직장</span>`;
   const t = j.companyTypes || ['일반'];
-  let order = ['증권', '보험', '금융', '대기업', '공공', 'IT·클라우드', '보안전문', '헤드헌팅', '일반'].filter((x) => t.includes(x));
+  let order = ['증권', '보험', '금융', 'IT자회사', '대기업', '공공', 'IT·클라우드', '보안전문', '헤드헌팅', '일반'].filter((x) => t.includes(x));
+  // 그룹 IT 자회사는 '그룹 IT' 하나로 (대기업·IT·클라우드 중복 표시 안 함)
+  if (order.includes('IT자회사')) order = order.filter((x) => x !== '대기업' && x !== 'IT·클라우드');
   if (order.includes('증권') || order.includes('보험')) order = order.filter((x) => x !== '금융');
   if (order.includes('보안전문')) order = order.filter((x) => x !== '대기업' || !t.includes('보안전문'));
   if (order.includes('헤드헌팅')) order = ['헤드헌팅', ...order.filter((x) => x !== '헤드헌팅')];
@@ -325,7 +327,7 @@ function viewJobs() {
   </div>
   <div class="frow"><label>분야</label><div class="chips">${chip('dom', 'all', '전체')}${chip('dom', 'cloud', '☁ 클라우드')}${chip('dom', 'infra', '인프라')}${chip('dom', 'web', '웹/앱')}</div></div>
   <div class="frow"><label>연차</label><div class="chips">${chip('exp', 'all', '전체')}${Object.entries(EXP_BUCKETS).map(([k, v]) => chip('exp', k, v)).join('')}</div></div>
-  <div class="frow"><label>기업</label><div class="chips">${chip('corp', 'all', '전체')}${CORPS.map((c) => chip('corp', c, c)).join('')}</div></div>
+  <div class="frow"><label>기업</label><div class="chips">${chip('corp', 'all', '전체')}${CORPS.map((c) => chip('corp', c, c === 'IT자회사' ? 'IT 자회사' : c)).join('')}</div></div>
   <div class="frow"><label>마감</label><div class="chips">${chip('due', 'all', '전체')}${chip('due', '3', '⏰ 3일 이내')}${chip('due', '7', '7일 이내')}${chip('due', '14', '2주 이내')}${chip('due', 'none', '상시채용')}</div></div>
   <div class="frow"><label>출처</label><div class="chips">${chip('src', 'all', '전체')}${chip('src', 'inhouse', '🏢 기업 공식(인하우스)', inhouseN)}${chip('src', 'platform', '채용 플랫폼', count(isPlatform))}</div></div>
 

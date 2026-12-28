@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KEYWORDS, DEEP_EVERY_H, DEEP_PAGES, KEEP_UNSEEN_H } from './config.js';
+import { KEYWORDS, COMPANY_KEYWORDS, DEEP_EVERY_H, DEEP_PAGES, KEEP_UNSEEN_H } from './config.js';
 import { isRelevant, classify, dedupKey, sameJob, companyKey, parseDeadline, roleOf, scoreOf } from './classify.js';
 import * as saramin from './sources/saramin.js';
 import * as jobkorea from './sources/jobkorea.js';
@@ -13,6 +13,7 @@ import * as greenhouse from './sources/greenhouse.js';
 import * as toss from './sources/toss.js';
 import * as sk from './sources/sk.js';
 import * as jobflex from './sources/jobflex.js';
+import * as recruiter from './sources/recruiter.js';
 import { UNSUPPORTED } from './catalog.js';
 import { hooks } from './http.js';
 import { report, flush } from './progress.js';
@@ -30,10 +31,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'public', 'data', 'jobs.json');
 // 원티드는 GitHub 서버에서 접속하면 차단(403)돼서 자동 수집에서 뺐어요.
 // 채용 플랫폼 + 기업 채용 사이트(인하우스)
-const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse, toss, sk, jobflex];
+const SOURCES = [saramin, jobkorea, incruit, kakao, naver, greenhouse, toss, sk, jobflex, recruiter];
 // 상세 본문을 가장 잘 주는 사이트를 대표 링크로 써요
 // (기업 채용 사이트가 있으면 그 원문이 가장 정확해서 맨 앞)
-const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'jobflex', 'saramin', 'jobkorea', 'incruit'];
+const SOURCE_PRIORITY = ['kakao', 'naver', 'greenhouse', 'toss', 'sk', 'jobflex', 'recruiter', 'saramin', 'jobkorea', 'incruit'];
 
 async function readPrev() {
   try {
@@ -154,6 +155,14 @@ async function main() {
     let res;
     try {
       res = await src.collect(KEYWORDS, { pages: deep ? DEEP_PAGES : 1 });
+      // 깊은 수집 때는 대기업·금융 IT 자회사 이름으로도 첫 쪽을 한 번 더 훑어요
+      if (deep && COMPANY_KEYWORDS.length) {
+        const extra = await src.collect(COMPANY_KEYWORDS, { pages: 1 });
+        const seen = new Set(res.items.map((x) => x.sourceId));
+        const add = extra.items.filter((x) => !seen.has(x.sourceId));
+        res = { items: [...res.items, ...add], errors: [...res.errors, ...extra.errors] };
+        console.log(`[${src.meta.id}] IT 자회사 이름 검색 +${add.length}건`);
+      }
     } catch (e) {
       res = { items: [], errors: [e.message] };
     }

@@ -162,9 +162,10 @@ export function fitOf(job, profile, now = new Date()) {
     corp = -8;
     corpNote = ['no', '보안 전문 업체 (인하우스 대비 순위 낮춤)'];
   } else if (inhouseBig) {
-    const si = t.includes('IT·클라우드');
-    corp = si ? 14 : 20;
-    corpNote = ['yes', si ? '대기업 IT 계열사 (인하우스)' : t.some((x) => ['금융', '증권', '보험'].includes(x)) ? '금융권 인하우스 보안' : '대기업 인하우스 보안'];
+    const grp = t.includes('IT자회사');
+    const si = !grp && t.includes('IT·클라우드');
+    corp = grp ? 18 : si ? 14 : 20;
+    corpNote = ['yes', grp ? (t.includes('금융') ? '금융 그룹 IT 자회사 (그룹 보안 담당)' : '대기업 그룹 IT 자회사 (그룹 보안 담당)') : si ? '대기업 IT 계열사 (인하우스)' : t.some((x) => ['금융', '증권', '보험'].includes(x)) ? '금융권 인하우스 보안' : '대기업 인하우스 보안'];
   } else if (t.includes('공공')) {
     corp = 14;
     corpNote = ['yes', '공공·금융 공공기관'];
