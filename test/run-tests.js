@@ -115,7 +115,7 @@ t('merge duplicates across sources', () => {
 });
 
 
-import { sameJob } from '../scraper/classify.js';
+import { sameJob, companyKey } from '../scraper/classify.js';
 t('fuzzy same-job matching', () => {
   const j = (company, title, expMin = 5) => ({ company, title, expMin });
   assert.ok(sameJob(j('엔에이치엔클라우드(주)', '[NHN Cloud] 모의해킹 및 Red Team 운영'), j('엔에이치엔클라우드㈜', '모의해킹 및 Red Team 운영 (경력)')));
@@ -396,6 +396,16 @@ t('그룹 IT 자회사 분류: 금융 IT 자회사는 금융권, KT 오탐 제�
   assert.ok(ty('(주)케이티디에스').includes('대기업'));
   const lg = classify({ title: '보안 분야 전 영역 전문가 모집(경력)', company: 'LG CNS', expText: '경력', deadlineText: '', postedText: '' }, NOW);
   assert.notEqual(lg.role, 'other');
+});
+
+t('IT 자회사 같은 공고 합치기: 신한DS=신한디에스, 제목의 (~채용 시 마감) 무시', () => {
+  const a = { company: '신한DS', title: '정보보안LAB(레드팀) 경력직 수시채용 (~채용 시 마감)', expMin: null };
+  const b = { company: '(주)신한디에스', title: '정보보안LAB(레드팀) 경력직 수시채용', expMin: null };
+  assert.ok(sameJob(a, b));
+  assert.equal(companyKey('엘지씨엔에스(주)'), companyKey('LG CNS'));
+  assert.equal(companyKey('(주)신세계아이앤씨'), companyKey('신세계I&C'));
+  assert.equal(companyKey('교보디티에스'), companyKey('교보DTS'));
+  assert.ok(!sameJob({ company: '신한DS', title: '보안운영 경력직 수시채용' }, { company: '신한DS', title: '보안운영(상황근무) 경력직 수시채용' }));
 });
 
 console.log(`\n${n}개 테스트 통과`);

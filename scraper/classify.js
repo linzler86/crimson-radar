@@ -223,14 +223,17 @@ export function classify(raw, now = new Date()) {
 // ── 같은 공고 판별 ────────────────────────────────────
 const CORP_ALIAS = [
   [/^에스케이/, 'sk'], [/^엘지/, 'lg'], [/^케이티/, 'kt'], [/^씨제이/, 'cj'], [/^엔에이치엔/, 'nhn'], [/^엔씨소프트|^nc$/, 'nc'],
-  [/^지에스/, 'gs'], [/^에이치디/, 'hd'], [/^케이비/, 'kb'], [/^엔에이치/, 'nh'], [/^디비/, 'db'],
+  [/^지에스/, 'gs'], [/^에이치디/, 'hd'], [/^케이비/, 'kb'], [/^엔에이치/, 'nh'], [/^디비/, 'db'], [/^비엔케이/, 'bnk'],
+  // IT 자회사 이름의 한글·영문 표기 맞추기 (신한디에스=신한DS, 엘지씨엔에스=LG CNS, 신세계아이앤씨=신세계I&C …)
+  [/에스디에스$/, 'sds'], [/씨엔에스$/, 'cns'], [/에이엑스$/, 'ax'], [/아이앤씨$/, 'i&c'], [/디티에스$/, 'dts'], [/아이엔씨$/, 'inc'], [/디에스$/, 'ds'],
+  [/^하나티아이$|^하나금융ti$/, '하나금융티아이'], [/^우리에프아이에스$/, '우리fis'],
 ];
 export function companyKey(name) {
   let c = norm(name).toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^0-9a-z가-힣&]/g, '');
   for (const [re, to] of CORP_ALIAS) c = c.replace(re, to);
   return c;
 }
-const TITLE_NOISE = /채용|모집|공고|경력직|경력사원|경력|신입|정규직|계약직|인재|사원|담당자를|찾습니다|찾고\s?있어요|합니다|에서|및|\d{4}년|상시|급구|우대|대리급|과장급|차장급|이상/g;
+const TITLE_NOISE = /채용|모집|공고|수시|마감|경력직|경력사원|경력|신입|정규직|계약직|인재|사원|담당자를|찾습니다|찾고\s?있어요|합니다|에서|및|\d{4}년|상시|급구|우대|대리급|과장급|차장급|이상/g;
 export function titleTokens(title, company = '') {
   const co = companyKey(company);
   return (title || '')

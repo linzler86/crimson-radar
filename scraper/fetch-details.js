@@ -85,7 +85,19 @@ async function renderedText(url, { trimStart, trimEnd } = {}) {
   }
 }
 
+// 대표 링크에서 글을 못 얻으면(예: 본문이 이미지인 기업 사이트) 합쳐진 다른 사이트 링크에서 읽어요
 export async function fetchDetailText(job) {
+  const text = await detailFrom(job).catch(() => '');
+  if (text) return text;
+  for (const l of job.links || []) {
+    if (l.source === job.source || l.url === job.url) continue;
+    const t = await detailFrom({ ...job, source: l.source, url: l.url }).catch(() => '');
+    if (t) return t;
+  }
+  return '';
+}
+
+async function detailFrom(job) {
   switch (job.source) {
     case 'saramin':
       return saraminText(job);
